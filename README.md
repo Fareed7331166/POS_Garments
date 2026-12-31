@@ -65,4 +65,4 @@ iosApp/                      Xcode host app (generated with XcodeGen)
 - The web app keeps a local copy of data in the browser for offline use, and it stays there after
   sign-out. Use a browser profile only shop staff can open.
 - Not yet tried on a real Firebase project, a physical barcode scanner or a thermal printer.
-  The iOS app has not been built on a Mac.
+  The iOS app builds for the simulator in GitHub Actions but has not been run on an iPhone or iPad.
