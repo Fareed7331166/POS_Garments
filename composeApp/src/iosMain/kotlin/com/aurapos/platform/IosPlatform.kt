@@ -20,6 +20,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.create
 import platform.Foundation.writeToURL
 import platform.UIKit.UIActivityViewController
+import platform.UIKit.popoverPresentationController
 
 /** Writes the file to the temp folder and opens the iOS share sheet (Save to Files, AirDrop, Mail...). */
 class IosFileSaver : FileSaver {
