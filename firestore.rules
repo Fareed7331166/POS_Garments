@@ -1,0 +1,133 @@
+rules_version = '2';
+
+// AURA Garments Firestore rules.
+// Roles live in /staff/{uid}.role: ADMIN, MANAGER, CASHIER, SALESMAN, TAILOR, PENDING.
+// The first account claims /meta/owner and becomes ADMIN; everyone else starts as PENDING.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }
+    function active() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && me().active == true && me().role != 'PENDING'; }
+    function isRole(roles) { return active() && me().role in roles; }
+    function admin() { return isRole(['ADMIN']); }
+    function manager() { return isRole(['ADMIN', 'MANAGER']); }
+    function cashier() { return isRole(['ADMIN', 'MANAGER', 'CASHIER']); }
+    function seller() { return isRole(['ADMIN', 'MANAGER', 'CASHIER', 'SALESMAN']); }
+    function onlyChanges(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ---- Staff and ownership ----
+    match /meta/owner {
+      allow read: if true;   // the login screen needs to know whether first-time setup is required
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /staff/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || seller());
+      allow create: if admin() || (signedIn() && request.auth.uid == uid && (
+        request.resource.data.role == 'PENDING' ||
+        (request.resource.data.role == 'ADMIN'
+          && !exists(/databases/$(database)/documents/meta/owner)
+          && getAfter(/databases/$(database)/documents/meta/owner).data.uid == request.auth.uid)
+      ));
+      // An admin cannot demote or disable their own account, so the shop always keeps one.
+      allow update: if (admin() && (request.auth.uid != uid || onlyChanges(['name', 'commissionPercent', 'lastLoginAt'])))
+        || (request.auth.uid == uid && onlyChanges(['lastLoginAt']));
+      allow delete: if false;
+    }
+    match /media/{id} {
+      allow read: if active();
+      allow create, update: if cashier();
+      allow delete: if manager();
+    }
+
+    // ---- Catalogue and stock ----
+    match /categories/{id} { allow read: if active(); allow write: if manager(); }
+    match /products/{id}   { allow read: if active(); allow write: if manager(); }
+    match /settings/{id}   { allow read: if active(); allow write: if admin(); }
+    match /stock/{sku} {
+      allow read: if active();
+      allow create, delete: if manager();
+      // Sales, returns and voids only move the quantity.
+      allow update: if manager() || (cashier() && onlyChanges(['quantity', 'updatedAt']));
+    }
+    match /stockMovements/{id} {
+      allow read: if active();
+      allow create: if cashier();
+      allow update, delete: if false;
+    }
+
+    // ---- Selling ----
+    match /sales/{id} {
+      allow read: if cashier();
+      allow create: if cashier()
+        && request.resource.data.items is list && request.resource.data.items.size() > 0
+        && request.resource.data.total is int && request.resource.data.total >= 0
+        && request.resource.data.status == 'COMPLETED'
+        && request.resource.data.createdBy == request.auth.token.email;
+      allow update: if
+        // record a return against the bill
+        (cashier() && resource.data.status == 'COMPLETED'
+          && onlyChanges(['items', 'refundedAmount', 'refundedMoney'])
+          && request.resource.data.refundedAmount <= resource.data.total)
+        // void a bill with no returns
+        || (manager() && resource.data.status == 'COMPLETED' && request.resource.data.status == 'VOIDED'
+          && resource.data.refundedAmount == 0 && onlyChanges(['status', 'voidedAt', 'voidedBy']));
+      allow delete: if false;
+    }
+    match /heldSales/{id} { allow read, create, delete: if seller(); }
+    match /returns/{id} {
+      allow read: if cashier();
+      allow create: if cashier() && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.refundTotal >= 0;
+      // Only the unused credit on a credit note ever changes.
+      allow update: if cashier() && onlyChanges(['creditRemaining'])
+        && request.resource.data.creditRemaining >= 0
+        && request.resource.data.creditRemaining <= resource.data.refundTotal;
+      allow delete: if false;
+    }
+
+    // ---- Customers and suppliers ----
+    match /customers/{id} {
+      allow read: if seller();
+      allow create: if seller() && request.resource.data.balance == 0 && request.resource.data.points == 0;
+      allow update: if cashier() || (seller() && onlyChanges(['name', 'phone', 'address', 'measurements']));
+      allow delete: if manager() && resource.data.balance == 0;
+    }
+    match /suppliers/{id} { allow read, write: if manager(); }
+    match /purchases/{id} {
+      allow read, create: if manager();
+      allow update, delete: if false;
+    }
+
+    // ---- Money ----
+    match /cashEntries/{id} {
+      allow read: if cashier();
+      allow create: if cashier() && request.resource.data.by == request.auth.token.email;
+      allow update, delete: if false;
+    }
+    match /shifts/{id} {
+      allow read: if cashier();
+      allow create: if cashier() && request.resource.data.openedBy == request.auth.token.email;
+      // A drawer can be closed once, by its owner or a manager.
+      allow update: if cashier() && (resource.data.openedBy == request.auth.token.email || manager())
+        && resource.data.closedAt == null
+        && onlyChanges(['closedAt', 'countedCash', 'expectedCash', 'note']);
+      allow delete: if false;
+    }
+
+    // ---- Alterations ----
+    match /alterations/{id} {
+      allow read: if active();
+      allow create: if seller() && (cashier() || request.resource.data.paid == 0);
+      allow update: if cashier()
+        || (seller() && onlyChanges(['customerName', 'phone', 'invoiceNo', 'garment', 'work', 'measurements',
+                                     'charge', 'dueAt', 'tailor', 'status', 'deliveredAt']))
+        || (isRole(['TAILOR']) && onlyChanges(['status', 'deliveredAt'])
+            && request.resource.data.status in ['IN_PROGRESS', 'READY']);
+      allow delete: if false;
+    }
+  }
+}

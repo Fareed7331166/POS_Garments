@@ -1,0 +1,26 @@
+rules_version = '2';
+
+// Firebase Storage: product photos and Excel exports / backups, using the staff roles in Firestore.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function role() {
+      return firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.role;
+    }
+    function isRole(roles) { return signedIn() && role() in roles; }
+
+    match /products/{file} {
+      allow read: if signedIn();
+      allow create, update: if isRole(['ADMIN', 'MANAGER'])
+        && request.resource.size < 3 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isRole(['ADMIN', 'MANAGER']);
+    }
+    match /exports/{allPaths=**} {
+      allow read: if isRole(['ADMIN', 'MANAGER']);
+      allow create: if isRole(['ADMIN', 'MANAGER', 'CASHIER']) && request.resource.size < 20 * 1024 * 1024;
+      allow update, delete: if isRole(['ADMIN']);
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

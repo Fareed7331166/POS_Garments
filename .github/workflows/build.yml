@@ -1,0 +1,85 @@
+# Tests and builds AURA Garments on every push. Download the builds under Actions > (a run) > Artifacts.
+#
+# Optional secret (Settings > Secrets and variables > Actions):
+#   GOOGLE_SERVICES_JSON  contents of your real composeApp/google-services.json
+# Without it a placeholder is used: the build is verified, but that APK can't reach Firebase.
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web app and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cp ci/google-services.json composeApp/google-services.json
+      - run: ./gradlew :composeApp:jsBrowserTest :composeApp:jsBrowserDistribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aura-garments-web
+          path: composeApp/build/dist/js/productionExecutable
+
+  rules:
+    name: Security rules tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install && PATH="$PWD/node_modules/.bin:$PATH" npm test
+        working-directory: rules-test
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Firebase Android config
+        env: { GOOGLE_SERVICES_JSON: "${{ secrets.GOOGLE_SERVICES_JSON }}" }
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" > composeApp/google-services.json
+          else cp ci/google-services.json composeApp/google-services.json; fi
+      - run: ./gradlew :composeApp:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aura-garments-android-debug-apk
+          path: composeApp/build/outputs/apk/debug/*.apk
+
+  ios:
+    name: iOS app (simulator build)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cp ci/google-services.json composeApp/google-services.json
+      - run: ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64
+      - name: Generate Xcode project
+        run: brew install xcodegen && cd iosApp && xcodegen generate
+      - name: Build iOS app (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project iosApp/AuraGarments.xcodeproj -scheme AuraGarments -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 80

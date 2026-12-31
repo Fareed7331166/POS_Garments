@@ -1,0 +1,61 @@
+# User guide
+
+The same help is inside the app under **Help**, filtered by your role.
+
+## Who can do what
+| Screen | Admin | Manager | Cashier | Salesman | Tailor |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Sell | yes | yes | yes | build and hold only | |
+| Alterations, Help | yes | yes | yes | yes | yes |
+| Customers | yes | yes | yes | yes | |
+| Sales, Returns, Register | yes | yes | yes | | |
+| Home, Products, Stock, Purchases, Reports | yes | yes | | | |
+| Staff, Settings | yes | | | | |
+
+## Start of day
+**Register:** count the drawer, enter the opening cash, **Open register**.
+
+## Make a sale
+1. Scan the price tag: the piece goes straight into the bill, and scanning it again adds one more.
+   No need to click anything first. You can also tap a product and pick size and colour.
+2. Choose the customer (needed for credit and points) and the salesperson.
+3. Discounts: **Discount** on a line, or type `500` or `10%` in Bill discount.
+4. **Pay:** enter cash, card, wallet or bank amounts (split as needed), **Complete sale**, **Print**.
+
+**Hold** parks a bill while the customer keeps shopping; **Held** brings it back. Held bills do not
+reserve stock. A salesman holds the bill and the cashier takes the money.
+
+## Sell on credit (khata)
+Choose the customer, then at payment switch on **Put the remainder on credit**. When they pay,
+open **Customers**, select them and receive the amount.
+
+## Return or exchange
+1. **Returns:** scan the invoice barcode on the receipt.
+2. Choose the pieces; mark damaged ones so they are not restocked.
+3. Exchange: choose **Credit note**, then **Exchange now** and bill the new item.
+   Refund: choose cash, card or wallet.
+
+Unpaid khata is reduced first, before any money goes back.
+
+A manager can **Void** a whole bill from **Sales** if nothing has been returned from it.
+
+## Products and barcodes
+**Products > Add product:** name, style code, brand, category, prices, then sizes and colours.
+Each combination gets its own barcode; print the labels and tag the pieces. Set a sale price for
+clearance items. Stock changes later only through sales, returns, purchases and **Stock** updates.
+
+## Purchases
+**Receive goods:** choose the supplier, scan each item, enter quantity and cost, and what you paid.
+The rest is added to what you owe; pay it from **Suppliers**.
+
+## Alterations
+**New job:** customer, garment, work, measurements, charge, advance and ready date. Print the slip.
+The tailor marks it **In progress**, then **Ready**. Take the balance before **Delivered**.
+
+## End of day
+**Register:** record expenses and cash taken out as they happen. **X report** shows the drawer so
+far. **Close register**, count the cash; any difference is shown on the Z report.
+
+## Reports
+**Home** shows today. **Reports** shows profit, payments, best sellers, salesperson commission and
+stock that is not selling, with Excel export.
