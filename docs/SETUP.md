@@ -77,6 +77,17 @@ stays "Waiting for approval" and can read nothing until the admin gives a role.
 firebase deploy --only hosting --project your-project-id
 ```
 
+## Publish from GitHub, without a laptop
+1. Firebase console > Project settings > **Service accounts** > **Generate new private key**.
+2. GitHub repository > Settings > Secrets and variables > Actions > **New repository secret**, named
+   `FIREBASE_SERVICE_ACCOUNT`, with the whole file as its value. Then delete the downloaded file.
+3. GitHub > Actions > **Deploy to Firebase** > **Run workflow**.
+
+It publishes the rules, then the site at `https://<project-id>.web.app`. After that every push to
+`main` deploys again. If a run fails with "permission denied", give the service account the
+**Firebase Admin** and **Service Usage Consumer** roles in Google Cloud console > IAM.
+Email/Password sign-in and the Firestore database still have to be switched on in the console.
+
 ## GitHub Actions
 Every push tests and builds the app. To get an APK connected to your project, add the contents of
 `google-services.json` as the repository secret `GOOGLE_SERVICES_JSON`.
