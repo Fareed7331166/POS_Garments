@@ -41,7 +41,6 @@ fun main() {
         Firebase.auth.useEmulator("localhost", 9099)
         db.useEmulator("localhost", 8080)
         Endpoints.auth = "http://localhost:9099/identitytoolkit.googleapis.com"
-        Endpoints.storage = "http://localhost:9199"
     }
     val container = AppContainer(WebFileSaver(), WebReceiptPrinter(), db)
     ComposeViewport { App(container) }

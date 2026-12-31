@@ -1,7 +1,6 @@
 package com.aurapos.data
 
-/** REST hosts used by [StaffAccounts] and [CloudStorage]; the local emulators override them. */
+/** REST host used by [StaffAccounts]; the local emulator overrides it. */
 object Endpoints {
     var auth = "https://identitytoolkit.googleapis.com"
-    var storage = "https://firebasestorage.googleapis.com"
 }

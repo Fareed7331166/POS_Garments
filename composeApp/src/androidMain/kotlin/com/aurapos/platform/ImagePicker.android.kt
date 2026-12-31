@@ -30,15 +30,15 @@ actual fun rememberImagePicker(onResult: (ByteArray?) -> Unit): () -> Unit {
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
-/** Scales the photo to at most 800 px and saves it as JPEG so uploads stay small. */
+/** Scales the photo down to a small JPEG thumbnail. */
 private fun compress(context: Context, uri: Uri): ByteArray? {
     val original = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
-    val scale = 800f / max(original.width, original.height)
+    val scale = PHOTO_MAX_SIDE.toFloat() / max(original.width, original.height)
     val bitmap = if (scale < 1f) {
         Bitmap.createScaledBitmap(original, (original.width * scale).toInt(), (original.height * scale).toInt(), true)
     } else original
     return ByteArrayOutputStream().use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 75, out)
         out.toByteArray()
     }
 }

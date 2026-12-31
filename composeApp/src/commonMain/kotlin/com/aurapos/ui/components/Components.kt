@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
+import com.aurapos.util.photoBytes
 import com.aurapos.ui.theme.PosColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -281,8 +283,9 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, actio
 @Composable
 fun ProductImage(url: String, name: String, modifier: Modifier = Modifier) {
     if (url.isNotBlank()) {
+        val model: Any = remember(url) { photoBytes(url) ?: url }
         AsyncImage(
-            model = url,
+            model = model,
             contentDescription = name,
             contentScale = ContentScale.Crop,
             modifier = modifier.clip(RoundedCornerShape(10.dp)).background(PosColors.Canvas),

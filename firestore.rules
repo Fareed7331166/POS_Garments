@@ -37,11 +37,6 @@ service cloud.firestore {
         || (request.auth.uid == uid && onlyChanges(['lastLoginAt']));
       allow delete: if false;
     }
-    match /media/{id} {
-      allow read: if active();
-      allow create, update: if cashier();
-      allow delete: if manager();
-    }
 
     // ---- Catalogue and stock ----
     match /categories/{id} { allow read: if active(); allow write: if manager(); }
@@ -120,10 +115,15 @@ service cloud.firestore {
 
     // ---- Alterations ----
     match /alterations/{id} {
+      // Only a manager cancels a job, and only before any money has been taken.
+      function cancelAllowed() {
+        return request.resource.data.status != 'CANCELLED' || resource.data.status == 'CANCELLED'
+          || (manager() && resource.data.paid == 0);
+      }
       allow read: if active();
       allow create: if seller() && (cashier() || request.resource.data.paid == 0);
-      allow update: if cashier()
-        || (seller() && onlyChanges(['customerName', 'phone', 'invoiceNo', 'garment', 'work', 'measurements',
+      allow update: if (cashier() && cancelAllowed())
+        || (seller() && cancelAllowed() && onlyChanges(['customerName', 'phone', 'invoiceNo', 'garment', 'work', 'measurements',
                                      'charge', 'dueAt', 'tailor', 'status', 'deliveredAt']))
         || (isRole(['TAILOR']) && onlyChanges(['status', 'deliveredAt'])
             && request.resource.data.status in ['IN_PROGRESS', 'READY']);

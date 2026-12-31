@@ -52,7 +52,6 @@ cat <<MSG
 Config written. Now, in https://console.firebase.google.com/project/$PROJECT :
   1. Authentication > Sign-in method: enable Email/Password.
   2. Firestore Database: create the database (production mode), if it does not exist.
-  3. Storage: Get started (needs the Blaze plan on new projects).
 Then deploy the rules:
-  firebase deploy --only firestore,storage --project $PROJECT
+  firebase deploy --only firestore --project $PROJECT
 MSG

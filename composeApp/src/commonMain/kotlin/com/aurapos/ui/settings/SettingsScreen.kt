@@ -25,17 +25,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aurapos.AppContainer
 import com.aurapos.LocalAppContainer
 import com.aurapos.export.ExcelExports
-import com.aurapos.export.XLSX_MIME
-import com.aurapos.model.CloudFile
-import com.aurapos.model.MediaFile
 import com.aurapos.model.StoreSettings
 import com.aurapos.util.formatDate
 import com.aurapos.util.formatTime
 import com.aurapos.ui.components.DateRange
 import kotlinx.coroutines.flow.first
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Switch
 import com.aurapos.util.parseMoney
@@ -62,31 +56,12 @@ class SettingsViewModel(private val c: AppContainer) : BaseViewModel() {
     private val _settings = MutableStateFlow<StoreSettings?>(null)
     val settings: StateFlow<StoreSettings?> = _settings.asStateFlow()
 
-    /* ---- Firebase Storage: cloud copies of exports and backups ---- */
-    private val _files = MutableStateFlow<List<CloudFile>>(emptyList())
-    val files: StateFlow<List<CloudFile>> = _files.asStateFlow()
-    var cloudBusy by mutableStateOf(false)
+    var busy by mutableStateOf(false)
         private set
 
-    fun refreshFiles() = launchSafe {
-        cloudBusy = true
-        try { _files.value = c.cloud.list("exports/") } finally { cloudBusy = false }
-    }
-
-    fun downloadFile(f: CloudFile) = launchSafe {
-        c.fileSaver.save(f.name, c.cloud.download(f.path), XLSX_MIME)
-    }
-
-    fun deleteFile(f: CloudFile) = launchSafe {
-        c.cloud.delete(f.path)
-        c.media.remove(f.path)
-        _files.value = _files.value - f
-        toast("${f.name} deleted from the cloud")
-    }
-
-    /** Builds one workbook with the last 12 months of trading and all current data, and stores it in Firebase Storage. */
+    /** Builds one workbook with the last 12 months of trading and all current data, and saves it on this device. */
     fun backUpNow() = launchSafe {
-        cloudBusy = true
+        busy = true
         try {
             val from = DateRange.YEAR.from
             val bytes = ExcelExports.fullBackup(
@@ -101,13 +76,9 @@ class SettingsViewModel(private val c: AppContainer) : BaseViewModel() {
                 stock = c.catalog.stock().first(),
             )
             val name = "backup_${nowMillis().formatDate()}_${nowMillis().formatTime().replace(":", "")}.xlsx"
-            val path = "exports/${nowMillis().formatDate()}/$name"
-            val url = c.cloud.upload(path, bytes, XLSX_MIME)
-            c.media.record(MediaFile(path = path, url = url, contentType = XLSX_MIME, sizeBytes = bytes.size.toLong(), kind = "export", uploadedAt = nowMillis(), uploadedBy = c.userEmail))
-            toast("Backup saved to the cloud: $name")
-            _files.value = c.cloud.list("exports/")
+            toast(c.export(name, bytes))
         } finally {
-            cloudBusy = false
+            busy = false
         }
     }
 
@@ -230,36 +201,22 @@ fun SettingsScreen() {
                 OutlinedButton(onClick = { vm.testPrint(build()) }) { Text("Print test page") }
             }
         }
-        CloudCard(vm)
+        BackupCard(vm)
     }
 }
 
 @Composable
-private fun CloudCard(vm: SettingsViewModel) {
-    val files by vm.files.collectAsState()
-    LaunchedEffect(Unit) { vm.refreshFiles() }
+private fun BackupCard(vm: SettingsViewModel) {
     PosCard(Modifier.fillMaxWidth().widthIn(max = 760.dp), padding = 16.dp) {
-        Text("Cloud backups (Firebase Storage)", style = MaterialTheme.typography.titleMedium)
+        Text("Backup", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Every Excel export is also saved here, so you can download it on any device. " +
-                "Sales, products and stock already sync live through Firestore.",
+            "Sales, products and stock already sync live through Firestore. This saves an Excel copy " +
+                "of the last 12 months on this device.",
             style = MaterialTheme.typography.bodySmall, color = PosColors.Muted,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            PrimaryButton(if (vm.cloudBusy) "Working..." else "Back up everything now", vm::backUpNow, enabled = !vm.cloudBusy, color = PosColors.Green)
-            OutlinedButton(onClick = vm::refreshFiles, enabled = !vm.cloudBusy) { Text("Refresh") }
-        }
-        if (files.isEmpty()) Text(if (vm.cloudBusy) "Loading..." else "No cloud files yet.", color = PosColors.Muted)
-        files.take(50).forEach { f ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(f.name, style = MaterialTheme.typography.bodyMedium)
-                    Text(f.folder.substringAfter("exports/"), style = MaterialTheme.typography.bodySmall, color = PosColors.Muted)
-                }
-                TextButton(onClick = { vm.downloadFile(f) }) { Text("Download") }
-                TextButton(onClick = { vm.deleteFile(f) }) { Text("Delete", color = PosColors.Danger) }
-            }
-            HorizontalDivider(color = PosColors.Border)
-        }
+        PrimaryButton(
+            if (vm.busy) "Working..." else "Download a full backup", vm::backUpNow,
+            Modifier.padding(top = 8.dp), enabled = !vm.busy, color = PosColors.Green,
+        )
     }
 }

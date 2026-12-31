@@ -54,5 +54,3 @@ jobs:
           # Rules first, so the public site never runs against an open database.
           firebase deploy --only firestore --project "$project" --non-interactive
           firebase deploy --only hosting --project "$project" --non-interactive
-          firebase deploy --only storage --project "$project" --non-interactive ||
-            echo "::warning::Storage rules not deployed. Turn on Storage in the console if you want photo uploads."

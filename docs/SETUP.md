@@ -41,12 +41,12 @@ It registers the web and Android apps, writes `FirebaseConfig.kt`, `google-servi
 ## 3. Turn on the services (console)
 1. **Authentication > Sign-in method:** enable **Email/Password**.
 2. **Firestore Database > Create database**, production mode, a region near you (e.g. `asia-south1`).
-3. **Storage > Get started.** New projects need the Blaze (pay as you go) plan for Storage.
-   Without it, selling works; product photo upload and cloud copies of Excel files do not.
+
+Firebase **Storage is not used**, so there is nothing to upgrade: the free Spark plan is enough.
 
 ## 4. Publish the security rules
 ```bash
-firebase deploy --only firestore,storage --project your-project-id
+firebase deploy --only firestore --project your-project-id
 ```
 Do this before first use.
 

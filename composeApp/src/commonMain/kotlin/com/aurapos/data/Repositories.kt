@@ -42,7 +42,6 @@ private const val JOBS = "alterations"
 private const val SETTINGS = "settings"
 private const val STAFF = "staff"
 private const val META = "meta"
-private const val MEDIA = "media"
 
 /** Firestore allows 500 writes in one atomic batch; this leaves room for the header documents. */
 const val MAX_LINES = 200
@@ -549,18 +548,6 @@ class StaffRepository(private val db: FirebaseFirestore, private val writes: Wri
     }
 
     fun touchLogin(uid: String) = writes.fire { db.collection(STAFF).document(uid).update("lastLoginAt" to nowMillis().fs()) }
-}
-
-/** Index of uploaded files: Storage holds the bytes, Firestore holds who/what/when and the URL. */
-class MediaRepository(private val db: FirebaseFirestore, private val writes: Writes) {
-    private fun idFor(path: String) = path.replace('/', '_')
-
-    fun record(file: MediaFile) {
-        val item = file.copy(id = idFor(file.path))
-        writes.fire { db.collection(MEDIA).document(item.id).set(item) }
-    }
-
-    fun remove(path: String) { if (path.isNotBlank()) writes.fire { db.collection(MEDIA).document(idFor(path)).delete() } }
 }
 
 class SettingsRepository(private val db: FirebaseFirestore, private val writes: Writes) {

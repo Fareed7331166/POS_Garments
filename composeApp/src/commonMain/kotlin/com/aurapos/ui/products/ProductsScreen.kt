@@ -24,7 +24,7 @@ import com.aurapos.ui.components.*
 import com.aurapos.ui.theme.PosColors
 import com.aurapos.util.money
 import com.aurapos.util.newId
-import com.aurapos.util.nowMillis
+import com.aurapos.util.photoDataUrl
 import com.aurapos.util.parseMoney
 import com.aurapos.util.plainMajor
 import kotlinx.coroutines.flow.*
@@ -52,8 +52,6 @@ data class ProductsState(
 class ProductsViewModel(private val c: AppContainer) : BaseViewModel() {
     private val _state = MutableStateFlow(ProductsState())
     val state: StateFlow<ProductsState> = _state.asStateFlow()
-    var uploading by mutableStateOf(false)
-        private set
 
     init {
         c.catalog.categories().collectInto { l -> _state.update { it.copy(categories = l) } }
@@ -109,24 +107,13 @@ class ProductsViewModel(private val c: AppContainer) : BaseViewModel() {
             return
         }
         c.catalog.deleteProduct(p)
-        if (p.imagePath.isNotBlank()) launchSafe { c.cloud.delete(p.imagePath); c.media.remove(p.imagePath) }
         toast("${p.name} deleted")
     }
 
-    fun uploadPhoto(product: String, name: String, bytes: ByteArray, onDone: (String, String) -> Unit) {
-        if (bytes.size > 3 * 1024 * 1024) { toast("Choose a photo under 3 MB."); return }
-        uploading = true
-        launchSafe {
-            try {
-                val path = "products/$product-${nowMillis()}.jpg"
-                val url = c.cloud.upload(path, bytes, "image/jpeg")
-                c.media.record(MediaFile(path = path, url = url, contentType = "image/jpeg", sizeBytes = bytes.size.toLong(), kind = "product", productId = product, productName = name, uploadedAt = nowMillis(), uploadedBy = c.userEmail))
-                onDone(url, path)
-                toast("Photo uploaded")
-            } finally {
-                uploading = false
-            }
-        }
+    fun photoUrl(jpeg: ByteArray): String? {
+        // Firestore limits a record to 1 MB; the picker's thumbnails are far below this.
+        if (jpeg.size > 200 * 1024) { toast("That photo is too large. Try another one."); return null }
+        return photoDataUrl(jpeg)
     }
 
     fun printLabels(p: Product, counts: List<Pair<Variant, Int>>) = launchSafe {
@@ -258,14 +245,13 @@ private fun ProductDialog(initial: Product, s: ProductsState, vm: ProductsViewMo
     var reorder by remember { mutableStateOf(initial.reorderLevel.toString()) }
     var active by remember { mutableStateOf(initial.active) }
     var imageUrl by remember { mutableStateOf(initial.imageUrl) }
-    var imagePath by remember { mutableStateOf(initial.imagePath) }
     var sizes by remember { mutableStateOf("") }
     var colors by remember { mutableStateOf("") }
     val variants = remember { mutableStateListOf<Variant>().apply { addAll(initial.variants) } }
     val opening = remember { mutableStateMapOf<String, String>() }
     val saved = remember { initial.variants.map { it.sku }.toSet() }
     var confirmDelete by remember { mutableStateOf(false) }
-    val pickPhoto = rememberImagePicker { bytes -> if (bytes != null) vm.uploadPhoto(initial.id, name, bytes) { url, path -> imageUrl = url; imagePath = path } }
+    val pickPhoto = rememberImagePicker { bytes -> if (bytes != null) vm.photoUrl(bytes)?.let { imageUrl = it } }
 
     fun generate() {
         val sizeList = sizes.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct().ifEmpty { listOf("") }
@@ -286,7 +272,7 @@ private fun ProductDialog(initial: Product, s: ProductsState, vm: ProductsViewMo
                 name = name, styleCode = styleCode.trim().uppercase(), brand = brand.trim(), department = department, categoryId = categoryId,
                 season = season.trim(), fabric = fabric.trim(), price = parseMoney(price) ?: 0, salePrice = parseMoney(sale) ?: 0,
                 costPrice = parseMoney(cost) ?: 0, reorderLevel = reorder.toIntOrNull() ?: 0, active = active,
-                imageUrl = imageUrl, imagePath = imagePath, variants = variants.toList(),
+                imageUrl = imageUrl, variants = variants.toList(),
             )
             if (vm.save(product, opening.mapValues { it.value.toIntOrNull() ?: 0 })) onDismiss()
         },
@@ -314,7 +300,8 @@ private fun ProductDialog(initial: Product, s: ProductsState, vm: ProductsViewMo
         PosTextField(reorder, { reorder = it.filter(Char::isDigit) }, "Low-stock alert at (pieces per variant)", Modifier.fillMaxWidth(), KeyboardType.Number)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ProductImage(imageUrl, name.ifBlank { "?" }, Modifier.size(56.dp))
-            OutlinedButton(onClick = pickPhoto, enabled = !vm.uploading) { Text(if (vm.uploading) "Uploading..." else "Upload photo") }
+            OutlinedButton(onClick = pickPhoto) { Text("Add photo") }
+            if (imageUrl.isNotBlank()) TextButton(onClick = { imageUrl = "" }) { Text("Remove") }
             Text("Show on the Sell screen", Modifier.weight(1f))
             Switch(checked = active, onCheckedChange = { active = it })
         }

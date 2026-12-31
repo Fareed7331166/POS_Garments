@@ -1,7 +1,7 @@
 # AURA Garments: POS for a clothing outlet
 
 Point of sale for a garments shop on **Web, Android and iOS** from one Kotlin Multiplatform +
-Compose codebase, with Firebase (Authentication, Firestore, Storage) as the backend.
+Compose codebase, with Firebase Authentication and Firestore as the backend. It runs on the free Spark plan (no card needed).
 It is a separate app from AURA POS (restaurant) and needs its own Firebase project.
 
 ![Sell screen](docs/screenshots/sell.png)
@@ -11,6 +11,7 @@ It is a separate app from AURA POS (restaurant) and needs its own Firebase proje
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | Add your Firebase project from your laptop, run, build, deploy |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Shop staff: selling, returns, stock, cash register |
+| [docs/ACCESS.md](docs/ACCESS.md) | Who can see and do what |
 | [docs/FIRESTORE.md](docs/FIRESTORE.md) | Data model and security rules |
 
 ## Features
@@ -21,14 +22,14 @@ It is a separate app from AURA POS (restaurant) and needs its own Firebase proje
   damaged pieces kept off the shelf, void for managers.
 - **Customers:** khata (credit) and repayments, loyalty points, saved measurements, purchase history.
 - **Products:** styles with size x colour variants, a barcode per variant, label printing, sale prices,
-  brand, season, fabric, department, photos.
+  brand, season, fabric, department, small photos.
 - **Stock:** live quantities, low and out-of-stock lists, counts and damage adjustments, full history.
 - **Purchases:** suppliers, goods received, cost price update, amounts owed and payments.
 - **Money:** cashier shifts (X and Z report), expenses, cash in/out.
 - **Alterations:** job slips, measurements, advance and balance, tailor status, due dates.
 - **Reports:** dashboard, profit, payment split, best sellers by product/category/brand/size/colour,
   salesperson commission, slow stock, Excel export.
-- **Staff:** Admin, Manager, Cashier, Salesman and Tailor roles, enforced by Firestore and Storage rules.
+- **Staff:** Admin, Manager, Cashier, Salesman and Tailor roles, enforced by Firestore rules.
 
 ## Try it without a Firebase account
 Runs on local emulators with throwaway data (needs JDK 17+, Node 20+, Java 21 for the emulators):
@@ -50,12 +51,14 @@ cd rules-test && npm test             # security rules, against the emulators
 composeApp/src/commonMain/   screens, view models, models, repositories, receipts, Excel export
 composeApp/src/{androidMain,iosMain,jsMain}/   printing and file saving per platform
 composeApp/src/commonTest/   unit tests
-firestore.rules, storage.rules, rules-test/    security rules and their tests
+firestore.rules, rules-test/  security rules and their tests
 scripts/setup-firebase.sh    connects your Firebase project
 iosApp/                      Xcode host app (generated with XcodeGen)
 ```
 
 ## Known limits
+- Free plan daily limits (about 50,000 reads and 20,000 writes) apply; see Firebase pricing.
+- Product photos are 400 px thumbnails kept inside the database.
 - No FBR (tax authority) real-time invoice integration.
 - One shop and one stock location; no transfers between branches.
 - The cashier discount limit is checked by the app, not by the server rules. The rules also do not

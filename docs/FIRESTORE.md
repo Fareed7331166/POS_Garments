@@ -18,15 +18,17 @@ Money is stored as whole paisa. Times are epoch milliseconds.
 | `shifts` | cashier drawer open and close | cashier |
 | `alterations` | tailoring jobs | sellers; tailor updates status |
 | `settings/store` | shop settings | admin |
-| `media` | index of uploaded files | cashier and above |
 
 Admin and Manager count as "cashier and above".
 
 A sale is one atomic batch: the bill, stock quantities, stock history, customer balance and points,
 and the credit note used. It works offline and syncs later. A bill holds at most 200 lines.
 
+Product photos are small JPEG thumbnails stored in the product record (`imageUrl`). Firebase Storage
+is not used.
+
 ## Rules
-`firestore.rules` and `storage.rules` enforce roles. Notably:
+`firestore.rules` enforces roles. Notably:
 - Bills, returns and cash entries cannot be deleted.
 - A bill can only be voided (manager) or have returns recorded against it, never beyond its total.
 - A closed cash drawer cannot be changed.

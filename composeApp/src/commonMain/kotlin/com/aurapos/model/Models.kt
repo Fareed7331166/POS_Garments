@@ -38,7 +38,6 @@ data class Product(
     /** Latest purchase cost per piece. */
     val costPrice: FsLong = 0,
     val imageUrl: String = "",
-    val imagePath: String = "",
     val active: Boolean = true,
     val variants: List<Variant> = emptyList(),
     /** A variant at or below this many pieces counts as low stock. */
@@ -391,25 +390,3 @@ data class StaffMember(
 /** meta/owner: the first account becomes the admin; Firestore rules allow this only once. */
 @Serializable
 data class OwnerRecord(val uid: String = "", val createdAt: FsLong = 0)
-
-/** A file kept in Firebase Storage (Excel exports and backups). */
-data class CloudFile(val path: String) {
-    val name: String get() = path.substringAfterLast('/')
-    val folder: String get() = path.substringBeforeLast('/', "")
-}
-
-/** Firestore record of every file uploaded to Firebase Storage. */
-@Serializable
-data class MediaFile(
-    val id: String = "",
-    val path: String = "",
-    val url: String = "",
-    val contentType: String = "",
-    val sizeBytes: FsLong = 0,
-    /** "product" or "export". */
-    val kind: String = "",
-    val productId: String? = null,
-    val productName: String? = null,
-    val uploadedAt: FsLong = 0,
-    val uploadedBy: String = "",
-)

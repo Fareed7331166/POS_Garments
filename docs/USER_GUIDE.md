@@ -12,6 +12,8 @@ The same help is inside the app under **Help**, filtered by your role.
 | Home, Products, Stock, Purchases, Reports | yes | yes | | | |
 | Staff, Settings | yes | | | | |
 
+Full list: [Access rights](ACCESS.md).
+
 ## Start of day
 **Register:** count the drawer, enter the opening cash, **Open register**.
 
@@ -44,6 +46,8 @@ A manager can **Void** a whole bill from **Sales** if nothing has been returned 
 Each combination gets its own barcode; print the labels and tag the pieces. Set a sale price for
 clearance items. Stock changes later only through sales, returns, purchases and **Stock** updates.
 
+**Photos:** edit a product and press **Add photo**. A small copy is saved with the product; **Remove** takes it off.
+
 ## Purchases
 **Receive goods:** choose the supplier, scan each item, enter quantity and cost, and what you paid.
 The rest is added to what you owe; pay it from **Suppliers**.
@@ -55,6 +59,9 @@ The tailor marks it **In progress**, then **Ready**. Take the balance before **D
 ## End of day
 **Register:** record expenses and cash taken out as they happen. **X report** shows the drawer so
 far. **Close register**, count the cash; any difference is shown on the Z report.
+
+**Backup:** Settings > **Download a full backup** saves the last 12 months as an Excel file on this device.
+Keep a copy somewhere safe; there is no automatic backup.
 
 ## Reports
 **Home** shows today. **Reports** shows profit, payments, best sellers, salesperson commission and

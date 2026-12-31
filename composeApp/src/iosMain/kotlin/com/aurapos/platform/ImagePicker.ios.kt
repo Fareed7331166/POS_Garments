@@ -6,9 +6,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.UIKit.UIApplication
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
+import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIImagePickerController
@@ -43,7 +49,7 @@ private class PickerDelegate(private val onResult: (ByteArray?) -> Unit) :
     override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
         val image = (didFinishPickingMediaWithInfo[UIImagePickerControllerEditedImage]
             ?: didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage]) as? UIImage
-        val data = image?.let { UIImageJPEGRepresentation(it, 0.7) }
+        val data = image?.let { UIImageJPEGRepresentation(thumbnail(it), 0.75) }
         picker.dismissViewControllerAnimated(true, completion = null)
         onResult(data?.toByteArray())
     }
@@ -52,6 +58,18 @@ private class PickerDelegate(private val onResult: (ByteArray?) -> Unit) :
         picker.dismissViewControllerAnimated(true, completion = null)
         onResult(null)
     }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun thumbnail(image: UIImage): UIImage {
+    val (width, height) = image.size.useContents { width to height }
+    val scale = PHOTO_MAX_SIDE / maxOf(width, height)
+    if (scale >= 1.0) return image
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(width * scale, height * scale), false, 1.0)
+    image.drawInRect(CGRectMake(0.0, 0.0, width * scale, height * scale))
+    val small = UIGraphicsGetImageFromCurrentImageContext()
+    UIGraphicsEndImageContext()
+    return small ?: image
 }
 
 @OptIn(ExperimentalForeignApi::class)

@@ -3,13 +3,10 @@ package com.aurapos
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.aurapos.data.*
 import com.aurapos.export.XLSX_MIME
-import com.aurapos.model.MediaFile
 import com.aurapos.model.Role
 import com.aurapos.model.StaffMember
 import com.aurapos.platform.FileSaver
 import com.aurapos.platform.ReceiptPrinter
-import com.aurapos.util.formatDate
-import com.aurapos.util.nowMillis
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.FirebaseFirestore
@@ -41,8 +38,6 @@ class AppContainer(
     val alterations by lazy { AlterationRepository(db, writes) }
     val settings by lazy { SettingsRepository(db, writes) }
     val staff by lazy { StaffRepository(db, writes, StaffAccounts()) }
-    val cloud by lazy { CloudStorage(Firebase.auth) }
-    val media by lazy { MediaRepository(db, writes) }
 
     /** The signed-in staff member; their email is stamped on every record they create. */
     var me = StaffMember()
@@ -56,18 +51,10 @@ class AppContainer(
     /** Credit note to apply on the next sale (exchange). */
     val creditRequest = MutableStateFlow("")
 
-    /** Saves an Excel file on this device and keeps a copy in Firebase Storage. */
+    /** Saves an Excel file on this device (share sheet on phones, download on the web). */
     suspend fun export(fileName: String, bytes: ByteArray): String {
         fileSaver.save(fileName, bytes, XLSX_MIME)
-        if (!role.canTakePayment) return "Exported $fileName"
-        return try {
-            val path = "exports/${nowMillis().formatDate()}/$fileName"
-            val url = cloud.upload(path, bytes, XLSX_MIME)
-            media.record(MediaFile(path = path, url = url, contentType = XLSX_MIME, sizeBytes = bytes.size.toLong(), kind = "export", uploadedAt = nowMillis(), uploadedBy = userEmail))
-            "Exported $fileName and backed it up to the cloud"
-        } catch (e: Throwable) {
-            "Exported $fileName (cloud backup failed: ${e.message})"
-        }
+        return "Exported $fileName"
     }
 }
 

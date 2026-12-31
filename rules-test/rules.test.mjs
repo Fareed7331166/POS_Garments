@@ -2,7 +2,6 @@ import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds as ok, assertFails as no } from '@firebase/rules-unit-testing';
 import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, increment } from 'firebase/firestore';
-import { ref, uploadBytes } from 'firebase/storage';
 
 // Each test mirrors a write the app makes (see data/Repositories.kt).
 let env;
@@ -15,7 +14,6 @@ before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-garments',
     firestore: { rules: readFileSync('firestore.rules', 'utf8') },
-    storage: { rules: readFileSync('storage.rules', 'utf8') },
   });
 });
 after(() => env.cleanup());
@@ -165,13 +163,129 @@ test('tailor moves jobs along but cannot touch money or sales', async () => {
   await no(getDocs(collection(d, 'staff')));
 });
 
-test('storage: roles control uploads', async () => {
-  const png = new Uint8Array([137, 80, 78, 71]);
-  const up = (u, path, contentType) => uploadBytes(ref(as(u).storage(), path), png, { contentType });
-  await ok(up('manager', 'products/a.png', 'image/png'));
-  await no(up('cashier', 'products/b.png', 'image/png'));
-  await no(up('manager', 'products/c.exe', 'application/octet-stream'));
-  await ok(up('cashier', 'exports/x.xlsx', 'application/vnd.ms-excel'));
-  await no(up('tailor', 'exports/y.xlsx', 'application/vnd.ms-excel'));
-  await no(up('admin', 'other/z', 'text/plain'));
+// ---- Access matrix: every role against every collection ----
+const ALL = Object.values(roles).concat('DISABLED', 'SIGNED_OUT');
+const user = { ADMIN: 'admin', MANAGER: 'manager', CASHIER: 'cashier', SALESMAN: 'sales', TAILOR: 'tailor', PENDING: 'pending', DISABLED: 'gone' };
+const clientFor = (role) => role === 'SIGNED_OUT' ? env.unauthenticatedContext().firestore() : db(user[role]);
+
+const admins = ['ADMIN'];
+const managers = ['ADMIN', 'MANAGER'];
+const cashiers = ['ADMIN', 'MANAGER', 'CASHIER'];
+const sellers = ['ADMIN', 'MANAGER', 'CASHIER', 'SALESMAN'];
+const staff = ['ADMIN', 'MANAGER', 'CASHIER', 'SALESMAN', 'TAILOR'];
+
+//            collection        who may list  who may add a new record
+const matrix = {
+  categories:     [staff,    managers],
+  products:       [staff,    managers],
+  settings:       [staff,    admins],
+  stock:          [staff,    managers],
+  stockMovements: [staff,    cashiers],
+  sales:          [cashiers, cashiers],
+  heldSales:      [sellers,  sellers],
+  returns:        [cashiers, cashiers],
+  customers:      [sellers,  sellers],
+  suppliers:      [managers, managers],
+  purchases:      [managers, managers],
+  cashEntries:    [cashiers, cashiers],
+  shifts:         [cashiers, cashiers],
+  alterations:    [staff,    sellers],
+  staff:          [sellers,  admins],
+};
+
+/** A record that is otherwise valid, so only the role decides. */
+function record(collectionName, role) {
+  const who = email(user[role] ?? 'nobody');
+  return {
+    sales: sale('new', user[role] ?? 'nobody'),
+    returns: { refundTotal: 1, createdBy: who },
+    customers: { balance: 0, points: 0 },
+    cashEntries: { by: who },
+    shifts: { openedBy: who },
+    alterations: { paid: 0 },
+    staff: { uid: 'new', role: 'CASHIER', active: true },
+  }[collectionName] ?? { id: 'new' };
+}
+
+for (const [name, [readers, writers]] of Object.entries(matrix)) {
+  test(`access: ${name}`, async () => {
+    for (const role of ALL) {
+      const d = clientFor(role);
+      await (readers.includes(role) ? ok : no)(getDocs(collection(d, name)));
+      await (writers.includes(role) ? ok : no)(setDoc(doc(d, `${name}/new-${role}`), record(name, role)));
+    }
+  });
+}
+
+test('access: anything not listed in the rules is closed to everyone', async () => {
+  for (const role of ALL) {
+    const d = clientFor(role);
+    await no(getDocs(collection(d, 'somethingElse')));
+    await no(setDoc(doc(d, 'somethingElse/x'), { a: 1 }));
+  }
+});
+
+// ---- Editing and deleting ----
+const seed = (path, data) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), path), data));
+
+/** Runs one edit or delete as every role, on a fresh copy of the record each time. */
+async function onlyThese(allowed, path, data, action) {
+  for (const role of ALL) {
+    await seed(path, data);
+    const result = action(doc(clientFor(role), path));
+    try { await (allowed.includes(role) ? ok : no)(result); }
+    catch (e) { throw new Error(`${role} on ${path}: expected ${allowed.includes(role) ? 'allowed' : 'refused'}`); }
+  }
+}
+
+test('access: catalogue, stock and settings edits', async () => {
+  for (const name of ['categories', 'products', 'suppliers']) {
+    await onlyThese(managers, `${name}/e`, { n: 1 }, (r) => updateDoc(r, { n: 2 }));
+    await onlyThese(managers, `${name}/e`, { n: 1 }, (r) => deleteDoc(r));
+  }
+  await onlyThese(admins, 'settings/e', { n: 1 }, (r) => updateDoc(r, { n: 2 }));
+  await onlyThese(cashiers, 'stock/e', { quantity: 5, price: 1 }, (r) => updateDoc(r, { quantity: 4 }));
+  await onlyThese(managers, 'stock/e', { quantity: 5, price: 1 }, (r) => updateDoc(r, { price: 2 }));
+  await onlyThese(managers, 'stock/e', { quantity: 0 }, (r) => deleteDoc(r));
+});
+
+test('access: voiding a bill is for managers, and bills are never deleted', async () => {
+  const bill = { status: 'COMPLETED', refundedAmount: 0, total: 100 };
+  await onlyThese(managers, 'sales/e', bill, (r) => updateDoc(r, { status: 'VOIDED' }));
+  await onlyThese([], 'sales/e', bill, (r) => deleteDoc(r));
+  await onlyThese([], 'sales/e', bill, (r) => updateDoc(r, { total: 1 }));
+});
+
+test('access: money records cannot be edited or deleted', async () => {
+  for (const name of ['cashEntries', 'purchases', 'stockMovements', 'returns']) {
+    await onlyThese([], `${name}/e`, { amount: 1, refundTotal: 1 }, (r) => updateDoc(r, { amount: 2 }));
+    await onlyThese([], `${name}/e`, { amount: 1 }, (r) => deleteDoc(r));
+  }
+});
+
+test('access: customers', async () => {
+  const customer = { name: 'A', balance: 0, points: 0 };
+  await onlyThese(sellers, 'customers/e', customer, (r) => updateDoc(r, { name: 'B' }));
+  await onlyThese(cashiers, 'customers/e', customer, (r) => updateDoc(r, { balance: 100 }));
+  await onlyThese(managers, 'customers/e', customer, (r) => deleteDoc(r));
+  await onlyThese([], 'customers/e', { ...customer, balance: 5 }, (r) => deleteDoc(r));
+});
+
+test('access: alteration jobs', async () => {
+  const job = { status: 'RECEIVED', paid: 0, charge: 100, work: 'hem' };
+  await onlyThese(staff, 'alterations/e', job, (r) => updateDoc(r, { status: 'READY' }));
+  await onlyThese(sellers, 'alterations/e', job, (r) => updateDoc(r, { work: 'sleeves' }));
+  await onlyThese(cashiers, 'alterations/e', job, (r) => updateDoc(r, { paid: 50 }));
+  await onlyThese(managers, 'alterations/e', job, (r) => updateDoc(r, { status: 'CANCELLED' }));
+  await onlyThese([], 'alterations/e', { ...job, paid: 50 }, (r) => updateDoc(r, { status: 'CANCELLED' }));
+  await onlyThese([], 'alterations/e', job, (r) => deleteDoc(r));
+});
+
+test('access: only an admin changes another person\'s role; nobody deletes staff', async () => {
+  const other = { uid: 'e', role: 'PENDING', active: true };
+  await onlyThese(admins, 'staff/e', other, (r) => updateDoc(r, { role: 'ADMIN' }));
+  await onlyThese([], 'staff/e', other, (r) => deleteDoc(r));
+  for (const role of Object.values(roles).filter((r) => r !== 'ADMIN')) {
+    await no(updateDoc(doc(clientFor(role), `staff/${user[role]}`), { role: 'ADMIN' }));
+  }
 });
