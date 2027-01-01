@@ -13,7 +13,8 @@ Money is stored as whole paisa. Times are epoch milliseconds.
 | `heldSales` | parked bills | anyone who sells |
 | `returns` | returns and credit notes | cashier and above |
 | `customers` | contacts, khata balance, points, measurements | sellers; balances by cashier |
-| `suppliers`, `purchases` | payables and deliveries | manager |
+| `suppliers`, `purchases` | payables, deliveries and returns to suppliers | manager |
+| `vouchers/{code}` | gift vouchers and what is left on them | cashier and above |
 | `cashEntries` | money outside sales, append-only | cashier and above |
 | `shifts` | cashier drawer open and close | cashier |
 | `alterations` | tailoring jobs | sellers; tailor updates status |
@@ -32,6 +33,7 @@ is not used.
 - Bills, returns and cash entries cannot be deleted.
 - A bill can only be voided (manager) or have returns recorded against it, never beyond its total.
 - A closed cash drawer cannot be changed.
+- A voucher balance only goes down (a manager voiding a bill can restore it), and cannot be deleted.
 - An admin cannot demote or deactivate their own account.
 - A tailor cannot read sales, or change money on a job.
 

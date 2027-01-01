@@ -80,7 +80,7 @@ class JobsViewModel(private val c: AppContainer) : BaseViewModel() {
     }
 }
 
-private val moneyMethods = PaymentMethod.entries.filter { it != PaymentMethod.KHATA && it != PaymentMethod.CREDIT_NOTE }
+private val moneyMethods = PaymentMethod.entries.filter { it.isMoney }
 
 @Composable
 private fun StatusLabel(status: JobStatus) = when (status) {

@@ -1,5 +1,6 @@
 package com.aurapos.ui.customers
 
+import com.aurapos.model.isMoney
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -127,7 +128,7 @@ fun CustomersScreen() {
                     LabelValue("Owes", cu.balance.money(), bold = true)
                     if (cu.balance > 0 && c.role.canTakePayment) {
                         PosTextField(amount, { amount = it }, "Amount received", Modifier.fillMaxWidth(), KeyboardType.Decimal)
-                        PillGroup(PaymentMethod.entries.filter { it != PaymentMethod.KHATA && it != PaymentMethod.CREDIT_NOTE }, method, { it.label }, { method = it })
+                        PillGroup(PaymentMethod.entries.filter { it.isMoney }, method, { it.label }, { method = it })
                         PrimaryButton("Receive payment", { vm.receive(cu, parseMoney(amount) ?: 0, method) })
                     }
                     if (s.history.isNotEmpty()) SectionTitle("Recent purchases")

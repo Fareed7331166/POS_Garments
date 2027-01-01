@@ -1,5 +1,6 @@
 package com.aurapos.print
 
+import com.aurapos.model.Voucher
 import com.aurapos.model.AlterationJob
 import com.aurapos.model.Barcodes
 import com.aurapos.model.PaymentMethod
@@ -107,7 +108,11 @@ object ReceiptBuilder {
             if (sale.tax > 0) pair((if (sale.taxInclusive) "incl. tax " else "Tax ") + "${sale.taxPercent.fmt2()}%", sale.tax.money(), w)
             pair("TOTAL", sale.total.money(), w, bold = true)
             sale.payments.forEach { p ->
-                val label = if (p.method == PaymentMethod.CREDIT_NOTE) "Credit note ${sale.creditNoteNo}" else p.method.label
+                val label = when (p.method) {
+                    PaymentMethod.CREDIT_NOTE -> "Credit note ${sale.creditNoteNo}"
+                    PaymentMethod.VOUCHER -> "Voucher ${sale.voucherCode}"
+                    else -> p.method.label
+                }
                 pair(label, p.amount.money(), w)
             }
             if (sale.change > 0) {
@@ -146,6 +151,20 @@ object ReceiptBuilder {
             if (creditNote) add(ReceiptLine(r.returnNo, Align.CENTER, barcode = true))
         }
         return ReceiptDoc("Return ${r.returnNo}", lines)
+    }
+
+    fun voucher(v: Voucher, s: StoreSettings): ReceiptDoc {
+        val w = width(s)
+        val lines = buildList {
+            header(s, w)
+            add(ReceiptLine("GIFT VOUCHER", Align.CENTER, bold = true))
+            add(ReceiptLine(v.value.money(), Align.CENTER, bold = true, large = true))
+            if (v.note.isNotBlank()) add(ReceiptLine(truncate("For ${v.note}", w), Align.CENTER))
+            pair("Date", v.createdAt.formatDateTime(), w)
+            add(ReceiptLine("Bring this voucher to pay.", Align.CENTER))
+            add(ReceiptLine(v.code, Align.CENTER, barcode = true))
+        }
+        return ReceiptDoc("Voucher ${v.code}", lines)
     }
 
     /** Price tags: one block per piece with name, size/colour, price and barcode. */

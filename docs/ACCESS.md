@@ -25,6 +25,8 @@ sees nothing.
 | Take payment, returns, exchange | Admin, Manager, Cashier |
 | Hold a bill | Admin, Manager, Cashier, Salesman |
 | Void a bill (only if nothing was returned) | Admin, Manager |
+| Sell or accept a gift voucher | Admin, Manager, Cashier |
+| Import products, bulk sale, return goods to a supplier | Admin, Manager |
 | Add or edit products, categories, suppliers, purchases | Admin, Manager |
 | Delete a customer (zero balance only) | Admin, Manager |
 | Receive a khata or alteration payment | Admin, Manager, Cashier |

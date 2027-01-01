@@ -74,6 +74,7 @@ class SettingsViewModel(private val c: AppContainer) : BaseViewModel() {
                 products = c.catalog.products().first(),
                 categories = c.catalog.categories().first(),
                 stock = c.catalog.stock().first(),
+                vouchers = c.vouchers.all(),
             )
             val name = "backup_${nowMillis().formatDate()}_${nowMillis().formatTime().replace(":", "")}.xlsx"
             toast(c.export(name, bytes))

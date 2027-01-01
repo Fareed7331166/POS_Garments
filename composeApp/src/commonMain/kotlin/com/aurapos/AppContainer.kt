@@ -34,6 +34,7 @@ class AppContainer(
     val returns by lazy { ReturnRepository(db, writes) }
     val customers by lazy { CustomerRepository(db, writes) }
     val purchases by lazy { PurchaseRepository(db, writes) }
+    val vouchers by lazy { VoucherRepository(db, writes) }
     val money by lazy { MoneyRepository(db, writes) }
     val alterations by lazy { AlterationRepository(db, writes) }
     val settings by lazy { SettingsRepository(db, writes) }

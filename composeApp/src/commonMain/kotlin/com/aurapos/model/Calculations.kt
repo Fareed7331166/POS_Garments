@@ -261,9 +261,11 @@ object Tender {
         bank: Long,
         cashTendered: Long,
         onKhata: Boolean,
+        voucher: Long = 0,
     ): Settlement {
         val credit = creditNote.coerceIn(0, total)
-        val afterCredit = total - credit
+        val gift = voucher.coerceIn(0, total - credit)
+        val afterCredit = total - credit - gift
         val electronic = card + wallet + bank
         if (electronic > afterCredit) {
             return Settlement(emptyList(), 0, 0, 0, "Card, wallet and bank amounts are more than what is due.")
@@ -271,10 +273,13 @@ object Tender {
         val cash = cashTendered.coerceIn(0, afterCredit - electronic)
         val rest = afterCredit - electronic - cash
         val payments = listOf(
-            PaymentMethod.CREDIT_NOTE to credit, PaymentMethod.CARD to card, PaymentMethod.WALLET to wallet,
+            PaymentMethod.CREDIT_NOTE to credit, PaymentMethod.VOUCHER to gift, PaymentMethod.CARD to card, PaymentMethod.WALLET to wallet,
             PaymentMethod.BANK to bank, PaymentMethod.CASH to cash, PaymentMethod.KHATA to if (onKhata) rest else 0L,
         ).filter { it.second > 0 }.map { Payment(it.first, it.second) }
         val tendered = if (cash > 0) cashTendered else 0
         return Settlement(payments, tendered, (tendered - cash).coerceAtLeast(0), if (onKhata) 0 else rest)
     }
 }
+
+/** The sale price after taking [percent] off [price], rounded to a whole rupee. */
+fun discountedPrice(price: Long, percent: Int): Long = ((price * (100 - percent) / 100) + 50) / 100 * 100

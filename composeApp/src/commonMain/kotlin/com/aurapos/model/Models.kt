@@ -60,7 +60,7 @@ data class StockItem(
 @Serializable
 enum class MovementReason(val label: String) {
     OPENING("Opening stock"), SALE("Sale"), RETURN("Customer return"), PURCHASE("Purchase"),
-    DAMAGE("Damaged"), ADJUSTMENT("Stock count"), VOID_RESTORE("Void restore")
+    DAMAGE("Damaged"), ADJUSTMENT("Stock count"), VOID_RESTORE("Void restore"), SUPPLIER_RETURN("Returned to supplier")
 }
 
 @Serializable
@@ -80,11 +80,11 @@ data class StockMovement(
 @Serializable
 enum class PaymentMethod(val label: String) {
     CASH("Cash"), CARD("Card"), WALLET("Online"), BANK("Bank transfer"),
-    CREDIT_NOTE("Credit note"), KHATA("On credit (khata)")
+    CREDIT_NOTE("Credit note"), KHATA("On credit (khata)"), VOUCHER("Gift voucher")
 }
 
 /** Money actually received now (khata and credit notes are not). */
-val PaymentMethod.isMoney: Boolean get() = this != PaymentMethod.KHATA && this != PaymentMethod.CREDIT_NOTE
+val PaymentMethod.isMoney: Boolean get() = this != PaymentMethod.KHATA && this != PaymentMethod.CREDIT_NOTE && this != PaymentMethod.VOUCHER
 
 @Serializable
 data class Payment(val method: PaymentMethod = PaymentMethod.CASH, val amount: FsLong = 0)
@@ -134,6 +134,7 @@ data class Sale(
     val cashTendered: FsLong = 0,
     val change: FsLong = 0,
     val creditNoteNo: String = "",
+    val voucherCode: String = "",
     val customerId: String? = null,
     val customerName: String = "Walk-in customer",
     val salespersonId: String = "",
@@ -259,6 +260,19 @@ data class Purchase(
     val paid: FsLong = 0,
     val createdAt: FsLong = 0,
     val createdBy: String = "",
+    /** Goods sent back to the supplier: stock goes down and so does what the shop owes. */
+    val isReturn: Boolean = false,
+)
+
+/** A gift voucher: sold for money now, spent later on one or more bills. The document id is the code. */
+@Serializable
+data class Voucher(
+    val code: String = "",
+    val value: FsLong = 0,
+    val balance: FsLong = 0,
+    val note: String = "",
+    val createdAt: FsLong = 0,
+    val createdBy: String = "",
 )
 
 /* ---------------- Money book ---------------- */
@@ -266,7 +280,7 @@ data class Purchase(
 @Serializable
 enum class CashType(val label: String) {
     CUSTOMER_PAYMENT("Khata received"), SUPPLIER_PAYMENT("Paid to supplier"), EXPENSE("Expense"),
-    REFUND("Refund"), ALTERATION("Alteration payment"), CASH_IN("Cash added"), CASH_OUT("Cash taken out")
+    REFUND("Refund"), ALTERATION("Alteration payment"), CASH_IN("Cash added"), CASH_OUT("Cash taken out"), VOUCHER("Gift voucher sold")
 }
 
 /** Every movement of money that is not part of a sale. Positive = into the shop. */

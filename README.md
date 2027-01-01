@@ -21,10 +21,12 @@ It is a separate app from AURA POS (restaurant) and needs its own Firebase proje
 - **Returns and exchange:** find the bill by its barcode, return single pieces, credit note or refund,
   damaged pieces kept off the shelf, void for managers.
 - **Customers:** khata (credit) and repayments, loyalty points, saved measurements, purchase history.
-- **Products:** styles with size x colour variants, a barcode per variant, label printing, sale prices,
+- **Products:** styles with size x colour variants, a barcode per variant, labels on receipt or sticker rolls, sale prices, bulk sales, Excel/CSV import,
   brand, season, fabric, department, small photos.
 - **Stock:** live quantities, low and out-of-stock lists, counts and damage adjustments, full history.
-- **Purchases:** suppliers, goods received, cost price update, amounts owed and payments.
+- **Gift vouchers:** sold at the register, scanned at payment, part use keeps the balance.
+- **Purchases:** suppliers, goods received, returns to supplier, cost price update, amounts owed and payments.
+- **Camera scanning (Android):** scan a tag with the phone camera on the Sell screen.
 - **Money:** cashier shifts (X and Z report), expenses, cash in/out.
 - **Alterations:** job slips, measurements, advance and balance, tailor status, due dates.
 - **Reports:** dashboard, profit, payment split, best sellers by product/category/brand/size/colour,
@@ -61,6 +63,10 @@ iosApp/                      Xcode host app (generated with XcodeGen)
 - Product photos are 400 px thumbnails kept inside the database.
 - No FBR (tax authority) real-time invoice integration.
 - One shop and one stock location; no transfers between branches.
+- Sticker sizes print from the web app through the printer's driver. Phones print labels in receipt layout.
+- Camera scanning is on Android only, and needs Google Play services.
+- A returned bill that was paid by gift voucher is refunded like any other; choose Credit note to avoid
+  paying cash back.
 - The cashier discount limit is checked by the app, not by the server rules. The rules also do not
   recalculate bill amounts.
 - Staff who can read products can read cost prices from the database, even where the app hides them.

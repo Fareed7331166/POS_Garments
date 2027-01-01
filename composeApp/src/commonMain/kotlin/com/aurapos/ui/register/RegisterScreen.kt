@@ -38,6 +38,16 @@ class RegisterViewModel(private val c: AppContainer) : BaseViewModel() {
     private val _state = MutableStateFlow(RegisterState(me = c.userEmail))
     val state: StateFlow<RegisterState> = _state.asStateFlow()
 
+    var soldVoucher by mutableStateOf<Voucher?>(null)
+        private set
+
+    fun sellVoucher(value: Long, method: PaymentMethod, note: String) = launchSafe {
+        soldVoucher = c.vouchers.sell(value, method, note, c.userEmail)
+    }
+
+    fun closeVoucher() { soldVoucher = null }
+    fun printVoucher(doc: ReceiptDoc) = launchSafe { c.printer.print(doc, state.value.settings); toast("Sent to printer") }
+
     init {
         c.money.shifts().collectInto { l -> _state.update { it.copy(shifts = l) } }
         // A month covers any drawer that was left open.
@@ -87,6 +97,7 @@ fun RegisterScreen() {
     val c = LocalAppContainer.current
     val vm = viewModel { RegisterViewModel(c) }
     val s by vm.state.collectAsState()
+    var sellingVoucher by remember { mutableStateOf(false) }
     CollectMessages(vm.messages)
     var viewing by remember { mutableStateOf<Shift?>(null) }
     var amount by remember { mutableStateOf("") }
@@ -96,6 +107,7 @@ fun RegisterScreen() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Cash register", "Your drawer, expenses and cash in or out.") {
+            OutlinedButton(onClick = { sellingVoucher = true }) { Text("Sell gift voucher") }
             OutlinedButton(onClick = { entryType = CashType.EXPENSE }) { Text("Add expense") }
             OutlinedButton(onClick = { entryType = CashType.CASH_IN }) { Text("Cash in") }
             OutlinedButton(onClick = { entryType = CashType.CASH_OUT }) { Text("Cash out") }
@@ -173,5 +185,23 @@ fun RegisterScreen() {
     viewing?.let { sh ->
         val doc = vm.report(sh)
         ReceiptPreviewDialog(doc, onPrint = { vm.print(doc) }, onDismiss = { viewing = null })
+    }
+    if (sellingVoucher) SellVoucherDialog(vm::sellVoucher, onDismiss = { sellingVoucher = false })
+    vm.soldVoucher?.let { v ->
+        val doc = ReceiptBuilder.voucher(v, vm.state.value.settings)
+        ReceiptPreviewDialog(doc, onPrint = { vm.printVoucher(doc) }, onDismiss = { vm.closeVoucher() })
+    }
+}
+
+@Composable
+private fun SellVoucherDialog(onSell: (Long, PaymentMethod, String) -> Unit, onDismiss: () -> Unit) {
+    var value by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(PaymentMethod.CASH) }
+    val amount = parseMoney(value) ?: 0
+    FormDialog("Sell gift voucher", onDismiss, "Take money and create", { onSell(amount, method, note.trim()); onDismiss() }, confirmEnabled = amount > 0) {
+        PosTextField(value, { value = it }, "Voucher amount", Modifier.fillMaxWidth(), KeyboardType.Decimal)
+        PosTextField(note, { note = it }, "For (optional)", Modifier.fillMaxWidth())
+        PillGroup(listOf(PaymentMethod.CASH, PaymentMethod.CARD, PaymentMethod.WALLET, PaymentMethod.BANK), method, { it.label }, { method = it })
     }
 }

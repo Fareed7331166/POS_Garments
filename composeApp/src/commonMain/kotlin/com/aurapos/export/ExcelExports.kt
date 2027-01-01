@@ -1,11 +1,24 @@
 package com.aurapos.export
 
+import com.aurapos.importer.ProductImport
 import com.aurapos.model.*
 import com.aurapos.util.formatDate
 import com.aurapos.util.formatDateTime
 import com.aurapos.util.nowMillis
 
 object ExcelExports {
+    /** A starter file for product import, with two example rows to replace. */
+    fun importTemplate(): ByteArray {
+        fun row(vararg cells: String) = cells.map { txt(it) }
+        return XlsxWriter().sheet(
+            "Products", ProductImport.TEMPLATE_HEADERS,
+            listOf(
+                row("Polo Shirt (example)", "PL-100", "Aura", "Men", "T-Shirts", "M", "Navy", "", "10", "700", "1450", "", "Summer", "Cotton"),
+                row("Polo Shirt (example)", "PL-100", "Aura", "Men", "T-Shirts", "L", "Navy", "", "8", "700", "1450", "", "Summer", "Cotton"),
+            ),
+        ).build()
+    }
+
 
     fun fileName(prefix: String) = "${prefix}_${nowMillis().formatDate()}.xlsx"
 
@@ -93,10 +106,14 @@ object ExcelExports {
         products: List<Product>,
         categories: List<Category>,
         stock: Map<String, StockItem>,
+        vouchers: List<Voucher>,
     ): ByteArray = XlsxWriter()
         .sales(sales)
         .customers(customers)
         .stock(products, categories, stock)
+        .sheet("Gift vouchers", listOf("Code", "Date", "Value", "Left", "For"), vouchers.map { v ->
+            listOf(txt(v.code), txt(v.createdAt.formatDateTime()), money(v.value), money(v.balance), txt(v.note))
+        })
         .sheet("Returns", listOf("Number", "Date", "Invoice", "Items", "Value", "Method", "Reason"), returns.map { r ->
             listOf(txt(r.returnNo), txt(r.createdAt.formatDateTime()), txt(r.invoiceNo), txt(r.items.joinToString { "${it.name} x${it.quantity}" }), money(r.refundTotal), txt(r.method.label), txt(r.reason))
         })
@@ -105,7 +122,7 @@ object ExcelExports {
         })
         .sheet("Suppliers", listOf("Name", "Mobile", "You owe"), suppliers.map { listOf(txt(it.name), txt(it.phone), money(it.balance)) })
         .sheet("Purchases", listOf("Number", "Date", "Supplier", "Total", "Paid"), purchases.map { p ->
-            listOf(txt(p.purchaseNo), txt(p.createdAt.formatDateTime()), txt(p.supplierName), money(p.total), money(p.paid))
+            listOf(txt(p.purchaseNo), txt(p.createdAt.formatDateTime()), txt(p.supplierName), money(if (p.isReturn) -p.total else p.total), money(p.paid))
         })
         .build()
 }

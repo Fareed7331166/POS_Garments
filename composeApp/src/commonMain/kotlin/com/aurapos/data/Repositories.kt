@@ -36,6 +36,7 @@ private const val RETURNS = "returns"
 private const val CUSTOMERS = "customers"
 private const val SUPPLIERS = "suppliers"
 private const val PURCHASES = "purchases"
+private const val VOUCHERS = "vouchers"
 private const val CASH = "cashEntries"
 private const val SHIFTS = "shifts"
 private const val JOBS = "alterations"
@@ -145,6 +146,15 @@ class CatalogRepository(private val db: FirebaseFirestore, private val writes: W
         return item
     }
 
+    /** Puts each product on sale at [prices] (0 takes it off sale). */
+    fun setSalePrices(prices: Map<String, Long>) {
+        prices.entries.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.update(db.collection(PRODUCTS).document(it.key), "salePrice" to it.value.fs()) }
+            writes.fire { batch.commit() }
+        }
+    }
+
     fun setActive(p: Product, active: Boolean) =
         writes.fire { db.collection(PRODUCTS).document(p.id).update("active" to active) }
 
@@ -214,6 +224,8 @@ class SalesRepository(private val db: FirebaseFirestore, private val writes: Wri
         if (creditNoteId != null && used > 0) {
             batch.update(db.collection(RETURNS).document(creditNoteId), "creditRemaining" to increment(-used))
         }
+        val gift = sale.paidBy(PaymentMethod.VOUCHER)
+        if (gift > 0) batch.update(db.collection(VOUCHERS).document(sale.voucherCode), "balance" to increment(-gift))
         writes.fire { batch.commit() }
         return sale
     }
@@ -242,6 +254,8 @@ class SalesRepository(private val db: FirebaseFirestore, private val writes: Wri
         if (creditNoteId != null && used > 0) {
             batch.update(db.collection(RETURNS).document(creditNoteId), "creditRemaining" to increment(used))
         }
+        val gift = sale.paidBy(PaymentMethod.VOUCHER)
+        if (gift > 0) batch.update(db.collection(VOUCHERS).document(sale.voucherCode), "balance" to increment(gift))
         writes.fire { batch.commit() }
     }
 
@@ -404,6 +418,22 @@ class PurchaseRepository(private val db: FirebaseFirestore, private val writes: 
         writes.fire { batch.commit() }
     }
 
+    /** Goods sent back: takes the pieces out of stock and off what the shop owes, at their cost. */
+    fun sendBack(draft: Purchase) {
+        require(draft.items.isNotEmpty()) { "Add at least one item." }
+        require(draft.items.size <= MAX_LINES) { "Split this return: at most $MAX_LINES lines at a time." }
+        val now = nowMillis()
+        val p = draft.copy(id = newId(), purchaseNo = newDocNo("PRT", now), createdAt = now, paid = 0, isReturn = true)
+        val batch = db.batch()
+        batch.set(db.collection(PURCHASES).document(p.id), p)
+        db.moveStock(
+            batch, p.items.map { it.sku to -it.quantity.toLong() }, p.items.associate { it.sku to it.name },
+            MovementReason.SUPPLIER_RETURN, p.purchaseNo, p.createdBy, now,
+        )
+        batch.update(db.collection(SUPPLIERS).document(p.supplierId), "balance" to increment(-p.total))
+        writes.fire { batch.commit() }
+    }
+
     fun paySupplier(s: Supplier, amount: Long, method: PaymentMethod, by: String) {
         require(amount > 0) { "Enter an amount above zero." }
         val entry = CashEntry(newId(), CashType.SUPPLIER_PAYMENT, method, -amount, s.name, s.id, nowMillis(), by)
@@ -548,6 +578,28 @@ class StaffRepository(private val db: FirebaseFirestore, private val writes: Wri
     }
 
     fun touchLogin(uid: String) = writes.fire { db.collection(STAFF).document(uid).update("lastLoginAt" to nowMillis().fs()) }
+}
+
+class VoucherRepository(private val db: FirebaseFirestore, private val writes: Writes) {
+    suspend fun all(): List<Voucher> = db.collection(VOUCHERS).orderBy("createdAt", Direction.DESCENDING).fetchAll()
+
+    suspend fun byCode(code: String): Voucher? {
+        val doc = db.collection(VOUCHERS).document(code.trim().uppercase()).get()
+        return if (doc.exists) doc.data<Voucher>() else null
+    }
+
+    /** Takes the money and creates the voucher together. */
+    fun sell(value: Long, method: PaymentMethod, note: String, by: String): Voucher {
+        require(value > 0) { "Enter an amount above zero." }
+        val now = nowMillis()
+        val voucher = Voucher(newDocNo("GV", now), value, value, note, now, by)
+        val entry = CashEntry(newId(), CashType.VOUCHER, method, value, "Voucher ${voucher.code}", voucher.code, now, by)
+        val batch = db.batch()
+        batch.set(db.collection(VOUCHERS).document(voucher.code), voucher)
+        batch.set(db.collection(CASH).document(entry.id), entry)
+        writes.fire { batch.commit() }
+        return voucher
+    }
 }
 
 class SettingsRepository(private val db: FirebaseFirestore, private val writes: Writes) {

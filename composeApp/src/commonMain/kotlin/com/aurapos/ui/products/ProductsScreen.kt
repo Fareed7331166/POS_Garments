@@ -1,5 +1,12 @@
 package com.aurapos.ui.products
 
+import androidx.compose.runtime.setValue
+import com.aurapos.print.Stickers
+import com.aurapos.print.StickerSize
+import com.aurapos.platform.rememberFilePicker
+import com.aurapos.importer.SheetReader
+import com.aurapos.importer.ProductImport
+import com.aurapos.importer.ImportPlan
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -116,10 +123,44 @@ class ProductsViewModel(private val c: AppContainer) : BaseViewModel() {
         return photoDataUrl(jpeg)
     }
 
-    fun printLabels(p: Product, counts: List<Pair<Variant, Int>>) = launchSafe {
+    var plan by mutableStateOf<ImportPlan?>(null)
+        private set
+
+    fun template() = launchSafe {
+        toast(c.export("product-import-template.xlsx", ExcelExports.importTemplate()))
+    }
+
+    fun readImport(bytes: ByteArray) = launchSafe {
+        if (!state.value.loaded) { toast("Products are still loading. Try again in a moment."); return@launchSafe }
+        plan = ProductImport.plan(SheetReader.read(bytes), state.value.products, state.value.categories)
+    }
+
+    fun closeImport() { plan = null }
+
+    fun runImport() {
+        val p = plan ?: return
+        plan = null
+        p.newCategories.forEach { c.catalog.saveCategory(it) }
+        p.products.forEach { (product, opening) -> c.catalog.saveProduct(product, opening, emptySet(), c.userEmail) }
+        toast("${p.products.size} products imported")
+    }
+
+    val printsStickers: Boolean get() = c.printer.printsStickers
+
+    fun bulkSale(categoryId: String?, percent: Int) {
+        if (percent !in 0..90) { toast("Enter a discount from 1 to 90 percent."); return }
+        val chosen = state.value.products.filter { categoryId == null || it.categoryId == categoryId }
+        val prices = chosen.associate { it.id to if (percent == 0) 0L else discountedPrice(it.price, percent) }
+            .filter { (id, price) -> price >= 0 && chosen.first { it.id == id }.salePrice != price }
+        c.catalog.setSalePrices(prices)
+        toast(if (percent == 0) "Sale removed from ${prices.size} products" else "$percent% off ${prices.size} products")
+    }
+
+    fun printLabels(p: Product, counts: List<Pair<Variant, Int>>, size: StickerSize?) = launchSafe {
         if (counts.sumOf { it.second } !in 1..300) { toast("Choose between 1 and 300 labels."); return@launchSafe }
         val settings = state.value.settings
-        c.printer.print(ReceiptBuilder.labels(p, counts, settings), settings)
+        if (size == null) c.printer.print(ReceiptBuilder.labels(p, counts, settings), settings)
+        else c.printer.printStickers(Stickers.of(p, counts, settings.storeName), size)
         toast("Labels sent to printer")
     }
 
@@ -149,10 +190,14 @@ fun ProductsScreen() {
     var editing by remember { mutableStateOf<Product?>(null) }
     var labelsFor by remember { mutableStateOf<Product?>(null) }
     var categories by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var bulk by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Products", "${s.products.size} styles  |  ${s.products.sumOf { s.pieces(it) }} pieces") {
             if (s.loaded && s.products.isEmpty()) OutlinedButton(onClick = vm::loadSample) { Text("Load sample shop") }
+            OutlinedButton(onClick = { bulk = true }) { Text("Bulk sale") }
+            OutlinedButton(onClick = { importing = true }) { Text("Import") }
             OutlinedButton(onClick = { categories = true }) { Text("Categories") }
             ExportButton(vm::export)
             PrimaryButton("Add product", { editing = Product(id = newId(), categoryId = s.categoryId ?: s.categories.firstOrNull()?.id.orEmpty()) }, color = PosColors.Green)
@@ -193,9 +238,14 @@ fun ProductsScreen() {
     editing?.let { p -> ProductDialog(p, s, vm, onDismiss = { editing = null }) }
     labelsFor?.let { p ->
         val counts = remember(p.id) { mutableStateMapOf<String, String>().apply { p.variants.forEach { put(it.sku, (s.stock[it.sku]?.quantity ?: 0).coerceAtLeast(0).toString()) } } }
+        var size by remember(p.id) { mutableStateOf<StickerSize?>(null) }
         FormDialog("Price labels: ${p.name}", { labelsFor = null }, "Print labels", {
-            vm.printLabels(p, p.variants.map { it to (counts[it.sku]?.toIntOrNull() ?: 0) }); labelsFor = null
+            vm.printLabels(p, p.variants.map { it to (counts[it.sku]?.toIntOrNull() ?: 0) }, size); labelsFor = null
         }) {
+            if (vm.printsStickers) {
+                Text("Paper", style = MaterialTheme.typography.labelMedium, color = PosColors.Muted)
+                PillGroup(listOf<StickerSize?>(null) + StickerSize.entries, size, { it?.label ?: "Receipt roll" }, { size = it })
+            }
             p.variants.forEach { v ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${v.label.ifBlank { "One size" }}   ${v.sku}", Modifier.weight(1f))
@@ -204,6 +254,20 @@ fun ProductsScreen() {
             }
         }
     }
+    if (bulk) {
+        var category by remember { mutableStateOf<String?>(null) }
+        var percent by remember { mutableStateOf("") }
+        val count = s.products.count { category == null || it.categoryId == category }
+        FormDialog(
+            "Bulk sale", { bulk = false }, "Apply to $count products", { vm.bulkSale(category, percent.toIntOrNull() ?: -1); bulk = false },
+            confirmEnabled = (percent.toIntOrNull() ?: 0) in 1..90 && count > 0,
+            extraAction = { TextButton(onClick = { vm.bulkSale(category, 0); bulk = false }) { Text("Remove sale", color = PosColors.Danger) } },
+        ) {
+            PillGroup(listOf<String?>(null) + s.categories.map { it.id }, category, { id -> s.categories.firstOrNull { it.id == id }?.name ?: "Everything" }, { category = it })
+            PosTextField(percent, { percent = it.filter(Char::isDigit).take(2) }, "Percent off", Modifier.fillMaxWidth(), KeyboardType.Number)
+        }
+    }
+    if (importing) ImportDialog(vm, onDismiss = { importing = false; vm.closeImport() })
     if (categories) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
@@ -331,4 +395,37 @@ private fun ProductDialog(initial: Product, s: ProductsState, vm: ProductsViewMo
         "Delete ${initial.name}?", "Past bills keep their item names. A product that still has stock is only hidden.", "Delete",
         onConfirm = { vm.delete(initial); onDismiss() }, onDismiss = { confirmDelete = false },
     )
+}
+
+@Composable
+private fun ImportDialog(vm: ProductsViewModel, onDismiss: () -> Unit) {
+    val choose = rememberFilePicker { bytes -> if (bytes != null) vm.readImport(bytes) }
+    val plan = vm.plan
+    FormDialog(
+        title = "Import products",
+        onDismiss = onDismiss,
+        confirmText = if (plan == null || plan.products.isEmpty()) "Import" else "Import ${plan.products.size} products",
+        onConfirm = { vm.runImport(); onDismiss() },
+        confirmEnabled = plan != null && plan.products.isNotEmpty(),
+    ) {
+        Text(
+            "Put one size and colour on each row. Rows with the same style code become one product. " +
+                "Leave Barcode empty to have one made for you.",
+            color = PosColors.Muted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = vm::template) { Text("Download template") }
+            OutlinedButton(onClick = choose) { Text("Choose Excel or CSV file") }
+        }
+        if (plan != null) {
+            Text("${plan.products.size} products, ${plan.variants} sizes and colours, ${plan.pieces} pieces", style = MaterialTheme.typography.titleMedium)
+            if (plan.newCategories.isNotEmpty()) Text("New categories: ${plan.newCategories.joinToString { it.name }}")
+            if (plan.existing.isNotEmpty()) Text("Already in the shop, left unchanged: ${plan.existing.take(10).joinToString()}" + if (plan.existing.size > 10) " and ${plan.existing.size - 10} more" else "", color = PosColors.Amber)
+            if (plan.problems.isNotEmpty()) {
+                Text("These products will not be imported until the file is fixed:", color = PosColors.Danger)
+                plan.problems.take(15).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = PosColors.Danger) }
+                if (plan.problems.size > 15) Text("and ${plan.problems.size - 15} more", style = MaterialTheme.typography.bodySmall, color = PosColors.Danger)
+            }
+        }
+    }
 }

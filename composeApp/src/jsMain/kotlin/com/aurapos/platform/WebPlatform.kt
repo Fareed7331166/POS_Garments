@@ -1,5 +1,8 @@
 package com.aurapos.platform
 
+import com.aurapos.print.Stickers
+import com.aurapos.print.StickerSize
+import com.aurapos.print.Sticker
 import com.aurapos.model.Barcodes
 import com.aurapos.model.StoreSettings
 import com.aurapos.print.Align
@@ -45,6 +48,17 @@ class WebReceiptPrinter : ReceiptPrinter {
             <style>body{font-family:'Courier New',monospace;white-space:pre;margin:8px;width:${settings.paperWidth}ch}
             @page{margin:0}</style></head><body>$body</body></html>""",
         )
+        w.document.close()
+        w.focus()
+        w.print()
+        w.close()
+    }
+
+    override val printsStickers: Boolean get() = true
+
+    override suspend fun printStickers(stickers: List<Sticker>, size: StickerSize) {
+        val w = window.open("", "_blank", "width=420,height=640") ?: error("Allow pop-ups for this site to print labels.")
+        w.document.write(Stickers.html(stickers, size))
         w.document.close()
         w.focus()
         w.print()

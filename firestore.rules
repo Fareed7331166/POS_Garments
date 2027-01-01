@@ -97,6 +97,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---- Gift vouchers ----
+    match /vouchers/{code} {
+      allow read: if cashier();
+      allow create: if cashier() && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.value > 0 && request.resource.data.balance == request.resource.data.value;
+      // Spending only lowers the balance; voiding a bill (a manager) puts it back, never above its value.
+      allow update: if cashier() && onlyChanges(['balance'])
+        && request.resource.data.balance >= 0 && request.resource.data.balance <= resource.data.value
+        && (request.resource.data.balance < resource.data.balance || manager());
+      allow delete: if false;
+    }
+
     // ---- Money ----
     match /cashEntries/{id} {
       allow read: if cashier();

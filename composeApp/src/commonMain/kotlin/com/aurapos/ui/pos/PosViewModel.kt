@@ -29,6 +29,7 @@ data class PosState(
     val billDiscountText: String = "",
     val redeemPoints: Boolean = false,
     val creditNote: SaleReturn? = null,
+    val voucher: Voucher? = null,
     val completed: Sale? = null,
 ) {
     val customer: Customer? get() = customers.firstOrNull { it.id == customerId }
@@ -110,7 +111,7 @@ class PosViewModel(private val c: AppContainer) : BaseViewModel() {
     fun dismissReceipt() = _state.update { it.copy(completed = null) }
 
     fun clear() = _state.update {
-        it.copy(cart = emptyList(), customerId = null, billDiscountText = "", redeemPoints = false, creditNote = null)
+        it.copy(cart = emptyList(), customerId = null, billDiscountText = "", redeemPoints = false, creditNote = null, voucher = null)
     }
 
     /** Enter in the search box. Returns a product when the size still has to be chosen. */
@@ -203,6 +204,18 @@ class PosViewModel(private val c: AppContainer) : BaseViewModel() {
 
     fun applyCreditNote(returnNo: String) = launchSafe {
         if (returnNo.isBlank()) return@launchSafe
+        if (returnNo.trim().startsWith("GV-", ignoreCase = true)) {
+            val voucher = c.vouchers.byCode(returnNo)
+            when {
+                voucher == null -> toast("No gift voucher \"$returnNo\".")
+                voucher.balance <= 0 -> toast("Voucher ${voucher.code} has already been used.")
+                else -> {
+                    _state.update { it.copy(voucher = voucher) }
+                    toast("Voucher ${voucher.code} added")
+                }
+            }
+            return@launchSafe
+        }
         val note = c.returns.byNumber(returnNo)
         when {
             note == null -> toast("No credit note \"$returnNo\".")
@@ -215,6 +228,7 @@ class PosViewModel(private val c: AppContainer) : BaseViewModel() {
     }
 
     fun removeCreditNote() = _state.update { it.copy(creditNote = null) }
+    fun removeVoucher() = _state.update { it.copy(voucher = null) }
 
     /** Null when the bill can be paid, otherwise what is wrong. */
     fun validate(): String? {
@@ -248,6 +262,7 @@ class PosViewModel(private val c: AppContainer) : BaseViewModel() {
                     taxPercent = s.settings.taxPercent, taxInclusive = s.settings.taxInclusive, tax = totals.tax, total = totals.total,
                     payments = settlement.payments, cashTendered = settlement.cashTendered, change = settlement.change,
                     creditNoteNo = if (usedNote) s.creditNote?.returnNo.orEmpty() else "",
+                    voucherCode = if (settlement.payments.any { it.method == PaymentMethod.VOUCHER }) s.voucher?.code.orEmpty() else "",
                     customerId = s.customer?.id, customerName = s.customer?.name ?: "Walk-in customer",
                     salespersonId = s.salespersonId, salespersonName = s.salesperson?.displayName.orEmpty(),
                     pointsEarned = if (s.customer == null) 0 else Billing.pointsEarned(totals.total, s.settings.spendPerPoint),

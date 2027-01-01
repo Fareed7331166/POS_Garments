@@ -32,6 +32,7 @@ private val topics = listOf(
         "For an exchange choose Credit note, then press Exchange now and bill the new item.",
     )),
     Topic("Sell on credit (khata)", cashiers, listOf("Choose the customer, then tap Khata at payment (or Split for part payment).", "Receive money later from Customers.")),
+    Topic("Gift vouchers", cashiers, listOf("Register > Sell gift voucher, then print it.", "At payment, scan the voucher in Credit note or gift voucher no.")),
     Topic("Alterations", sellers + Role.TAILOR, listOf(
         "New job: customer, garment, work, charge, advance and ready date. Print the slip.",
         "The tailor marks it In progress, then Ready. Take the balance before Delivered.",
@@ -40,9 +41,13 @@ private val topics = listOf(
     Topic("Add products", managers, listOf(
         "Products > Add product. Type sizes and colours, then Add combinations.",
         "Keep the generated barcodes, or scan the manufacturer's barcode into the box.",
-        "Press Labels to print price tags.",
+        "Press Labels to print price tags: receipt roll, or a sticker size on the web.",
     )),
-    Topic("Receive stock", managers, listOf("Purchases > Receive goods.", "Choose the supplier, scan items or add all sizes of a style, enter costs and what you paid.")),
+    Topic("Import and bulk sale", managers, listOf(
+        "Products > Import > Download template. One row for each size and colour, then choose the file.",
+        "Products > Bulk sale takes a percent off a category or everything. Remove sale undoes it.",
+    )),
+    Topic("Receive stock", managers, listOf("Purchases > Receive goods.", "Choose the supplier, scan items or add all sizes of a style, enter costs and what you paid.", "Return goods sends damaged stock back and lowers what you owe.")),
     Topic("Count stock", managers, listOf("Stock > Update on a size. Enter what is on the shelf, or the damaged pieces.")),
     Topic("Staff and settings", setOf(Role.ADMIN), listOf("Staff > Add staff creates a login and role.", "Settings holds tax, discount limit, return window, loyalty, printer and backups.")),
 )

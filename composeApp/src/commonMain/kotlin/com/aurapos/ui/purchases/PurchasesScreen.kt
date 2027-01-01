@@ -29,6 +29,7 @@ data class PurchasesState(
     val purchases: List<Purchase> = emptyList(),
     val suppliers: List<Supplier> = emptyList(),
     val products: List<Product> = emptyList(),
+    val stock: Map<String, StockItem> = emptyMap(),
 )
 
 class PurchasesViewModel(private val c: AppContainer) : BaseViewModel() {
@@ -39,6 +40,7 @@ class PurchasesViewModel(private val c: AppContainer) : BaseViewModel() {
         c.purchases.purchases().collectInto { l -> _state.update { it.copy(purchases = l) } }
         c.purchases.suppliers().collectInto { l -> _state.update { it.copy(suppliers = l) } }
         c.catalog.products().collectInto { l -> _state.update { it.copy(products = l) } }
+        c.catalog.stock().collectInto { m -> _state.update { it.copy(stock = m) } }
     }
 
     fun setTab(t: PurchaseTab) = _state.update { it.copy(tab = t) }
@@ -62,6 +64,19 @@ class PurchasesViewModel(private val c: AppContainer) : BaseViewModel() {
         false
     }
 
+    fun sendBack(p: Purchase): Boolean {
+        val short = p.items.firstOrNull { it.quantity > (state.value.stock[it.sku]?.quantity ?: 0) }
+        if (short != null) { toast("You don't have ${short.quantity} of ${short.name} in stock."); return false }
+        return try {
+            c.purchases.sendBack(p.copy(createdBy = c.userEmail))
+            toast("Return saved and stock updated")
+            true
+        } catch (e: IllegalArgumentException) {
+            toast(e.message ?: "Check the return")
+            false
+        }
+    }
+
     fun pay(s: Supplier, amount: Long, method: PaymentMethod) = launchSafe {
         if (amount > s.balance) { toast("That is more than you owe."); return@launchSafe }
         c.purchases.paySupplier(s, amount, method, c.userEmail)
@@ -78,13 +93,16 @@ fun PurchasesScreen() {
     val s by vm.state.collectAsState()
     CollectMessages(vm.messages)
     var receiving by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Supplier?>(null) }
     var paying by remember { mutableStateOf<Supplier?>(null) }
     var viewing by remember { mutableStateOf<Purchase?>(null) }
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Purchases", "You owe suppliers ${s.suppliers.sumOf { it.balance }.money()}") {
+        val owed = s.suppliers.sumOf { it.balance }
+        ScreenHeader("Purchases", if (owed < 0) "Suppliers owe you ${(-owed).money()}" else "You owe suppliers ${owed.money()}") {
             OutlinedButton(onClick = { editing = Supplier() }) { Text("Add supplier") }
+            OutlinedButton(onClick = { returning = true }) { Text("Return goods") }
             PrimaryButton("Receive goods", { receiving = true }, color = PosColors.Green)
         }
         PillGroup(PurchaseTab.entries, s.tab, { it.label }, vm::setTab)
@@ -98,8 +116,8 @@ fun PurchasesScreen() {
                     Col("Supplier", 1.2f) { CellText(it.supplierName) },
                     Col("Their bill no", 0.9f) { CellText(it.supplierRef.ifBlank { "-" }, muted = true) },
                     Col("Pieces", 0.6f, Alignment.End) { p -> CellText("${p.items.sumOf { it.quantity }}") },
-                    Col("Total", 1f, Alignment.End) { CellText(it.total.money(), bold = true) },
-                    Col("Unpaid", 1f, Alignment.End) { CellText((it.total - it.paid).money(), muted = true) },
+                    Col("Total", 1f, Alignment.End) { CellText((if (it.isReturn) "-" else "") + it.total.money(), bold = true) },
+                    Col("Unpaid", 1f, Alignment.End) { CellText(if (it.isReturn) "Returned" else (it.total - it.paid).money(), muted = true) },
                 ),
             ) else DataTable(
                 rows = s.suppliers, key = { it.id }, modifier = Modifier.fillMaxSize(), minWidth = 640.dp, onRowClick = { editing = it },
@@ -108,19 +126,20 @@ fun PurchasesScreen() {
                     Col("Name", 1.4f) { CellText(it.name, bold = true) },
                     Col("Mobile", 1f) { CellText(it.phone.ifBlank { "-" }, muted = true) },
                     Col("Address", 1.6f) { CellText(it.address.ifBlank { "-" }, muted = true) },
-                    Col("You owe", 1f, Alignment.End) { CellText(it.balance.money(), bold = it.balance > 0) },
+                    Col("You owe", 1f, Alignment.End) { CellText(if (it.balance < 0) "They owe ${(-it.balance).money()}" else it.balance.money(), bold = it.balance != 0L) },
                     Col("", 0.6f, Alignment.End) { sup -> if (sup.balance > 0) TextButton(onClick = { paying = sup }) { Text("Pay") } },
                 ),
             )
         }
     }
 
-    if (receiving) ReceiveDialog(s, vm, onDismiss = { receiving = false })
+    if (receiving) ReceiveDialog(s, vm, returning = false, onDismiss = { receiving = false })
+    if (returning) ReceiveDialog(s, vm, returning = true, onDismiss = { returning = false })
     viewing?.let { p ->
         FormDialog("${p.purchaseNo}  |  ${p.supplierName}", { viewing = null }, "Close", { viewing = null }) {
             p.items.forEach { LabelValue("${it.name}  x${it.quantity}", (it.unitCost * it.quantity).money()) }
             LabelValue("Total", p.total.money(), bold = true)
-            LabelValue("Paid at delivery", p.paid.money())
+            if (!p.isReturn) LabelValue("Paid at delivery", p.paid.money())
         }
     }
     editing?.let { sup ->
@@ -151,7 +170,7 @@ fun PurchasesScreen() {
 private data class DraftLine(val item: PurchaseItem, val qty: String, val cost: String)
 
 @Composable
-private fun ReceiveDialog(s: PurchasesState, vm: PurchasesViewModel, onDismiss: () -> Unit) {
+private fun ReceiveDialog(s: PurchasesState, vm: PurchasesViewModel, returning: Boolean, onDismiss: () -> Unit) {
     var supplier by remember { mutableStateOf<Supplier?>(null) }
     var ref by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -175,15 +194,14 @@ private fun ReceiveDialog(s: PurchasesState, vm: PurchasesViewModel, onDismiss: 
     val matches = if (q.length < 2) emptyList() else s.products.filter { it.name.contains(q, true) || it.styleCode.contains(q, true) }.take(5)
 
     FormDialog(
-        title = "Receive goods", onDismiss = onDismiss, confirmText = "Save delivery",
+        title = if (returning) "Return goods to supplier" else "Receive goods", onDismiss = onDismiss,
+        confirmText = if (returning) "Save return" else "Save delivery",
         onConfirm = {
             val sup = supplier ?: return@FormDialog
             val items = lines.map { it.item.copy(quantity = it.qty.toIntOrNull() ?: 0, unitCost = parseMoney(it.cost) ?: 0) }.filter { it.quantity > 0 }
             val bill = items.sumOf { it.unitCost * it.quantity }
-            val ok = vm.receive(
-                Purchase(supplierId = sup.id, supplierName = sup.name, supplierRef = ref.trim(), items = items, total = bill, paid = parseMoney(paid) ?: 0),
-                method,
-            )
+            val draft = Purchase(supplierId = sup.id, supplierName = sup.name, supplierRef = ref.trim(), items = items, total = bill, paid = parseMoney(paid) ?: 0)
+            val ok = if (returning) vm.sendBack(draft) else vm.receive(draft, method)
             if (ok) onDismiss()
         },
         confirmEnabled = supplier != null && lines.isNotEmpty(),
@@ -208,7 +226,10 @@ private fun ReceiveDialog(s: PurchasesState, vm: PurchasesViewModel, onDismiss: 
             }
         }
         LabelValue("Bill total", total.money(), bold = true)
-        PosTextField(paid, { paid = it }, "Paid now (the rest is added to what you owe)", Modifier.fillMaxWidth(), KeyboardType.Decimal)
-        PillGroup(methods, method, { it.label }, { method = it })
+        if (returning) Text("The pieces leave stock and this amount comes off what you owe.", color = PosColors.Muted)
+        else {
+            PosTextField(paid, { paid = it }, "Paid now (the rest is added to what you owe)", Modifier.fillMaxWidth(), KeyboardType.Decimal)
+            PillGroup(methods, method, { it.label }, { method = it })
+        }
     }
 }

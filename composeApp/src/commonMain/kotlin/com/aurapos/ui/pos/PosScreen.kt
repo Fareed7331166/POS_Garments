@@ -1,5 +1,6 @@
 package com.aurapos.ui.pos
 
+import com.aurapos.platform.rememberCameraScanner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,7 +99,11 @@ fun PosScreen() {
 @Composable
 private fun Catalogue(s: PosState, vm: PosViewModel, onPick: (Product) -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScanField(s.search, vm::setSearch, "Scan barcode, or type name / style code", { vm.submitSearch()?.let(onPick) }, Modifier.fillMaxWidth())
+        val camera = rememberCameraScanner { code -> vm.scan(code)?.let(onPick) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScanField(s.search, vm::setSearch, "Scan barcode, or type name / style code", { vm.submitSearch()?.let(onPick) }, Modifier.weight(1f))
+            if (camera != null) OutlinedButton(onClick = camera) { Text("Camera") }
+        }
         PillGroup(listOf<Department?>(null) + Department.entries, s.department, { it?.label ?: "Everyone" }, vm::setDepartment)
         PillGroup(listOf<String?>(null) + s.categories.map { it.id }, s.categoryId, { id -> s.categories.firstOrNull { it.id == id }?.name ?: "All items" }, vm::setCategory)
         when {
@@ -330,16 +335,17 @@ private fun PaymentDialog(s: PosState, vm: PosViewModel, onDismiss: () -> Unit) 
     var noteNo by remember { mutableStateOf("") }
     val total = s.totals.total
     fun amount(t: String) = (parseMoney(t) ?: 0L).coerceAtLeast(0)
-    val due = (total - s.creditAvailable).coerceAtLeast(0)
+    val gift = s.voucher?.balance ?: 0
+    val due = (total - s.creditAvailable - gift).coerceAtLeast(0)
     // The amount received is for the chosen type; left empty it means the whole amount (nothing for khata).
     val got = if (received.isBlank()) (if (type == PayType.KHATA) 0L else due) else amount(received)
     val result = when (type) {
-        PayType.CASH -> Tender.settle(total, s.creditAvailable, 0, 0, 0, got, false)
-        PayType.CARD -> Tender.settle(total, s.creditAvailable, got, 0, 0, 0, false)
-        PayType.ONLINE -> Tender.settle(total, s.creditAvailable, 0, got, 0, 0, false)
+        PayType.CASH -> Tender.settle(total, s.creditAvailable, 0, 0, 0, got, false, gift)
+        PayType.CARD -> Tender.settle(total, s.creditAvailable, got, 0, 0, 0, false, gift)
+        PayType.ONLINE -> Tender.settle(total, s.creditAvailable, 0, got, 0, 0, false, gift)
         // Anything received on a credit sale is a cash down payment.
-        PayType.KHATA -> Tender.settle(total, s.creditAvailable, 0, 0, 0, got, true)
-        PayType.SPLIT -> Tender.settle(total, s.creditAvailable, amount(card), amount(online), amount(bank), amount(cash), splitKhata)
+        PayType.KHATA -> Tender.settle(total, s.creditAvailable, 0, 0, 0, got, true, gift)
+        PayType.SPLIT -> Tender.settle(total, s.creditAvailable, amount(card), amount(online), amount(bank), amount(cash), splitKhata, gift)
     }
     val onKhata = type == PayType.KHATA || (type == PayType.SPLIT && splitKhata)
     val needsCustomer = onKhata && due > 0 && s.customer == null
@@ -355,13 +361,23 @@ private fun PaymentDialog(s: PosState, vm: PosViewModel, onDismiss: () -> Unit) 
         val note = s.creditNote
         if (note == null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScanField(noteNo, { noteNo = it }, "Credit note no (exchange)", { vm.applyCreditNote(noteNo) }, Modifier.weight(1f))
+                ScanField(noteNo, { noteNo = it }, "Credit note or gift voucher no", { vm.applyCreditNote(noteNo) }, Modifier.weight(1f))
                 OutlinedButton(onClick = { vm.applyCreditNote(noteNo) }) { Text("Apply") }
             }
         } else {
             LabelValue("Credit note ${note.returnNo}", "-" + minOf(note.creditRemaining, total).money(), color = PosColors.Green)
             if (note.creditRemaining > total) Text("${(note.creditRemaining - total).money()} stays on the credit note.", color = PosColors.Muted)
             TextButton(onClick = vm::removeCreditNote) { Text("Remove credit note") }
+        }
+        s.voucher?.let { v ->
+            LabelValue("Voucher ${v.code}", "-" + minOf(v.balance, total - s.creditAvailable).coerceAtLeast(0).money(), color = PosColors.Green)
+            TextButton(onClick = vm::removeVoucher) { Text("Remove voucher") }
+        }
+        if (note != null && s.voucher == null && due > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScanField(noteNo, { noteNo = it }, "Gift voucher no", { vm.applyCreditNote(noteNo) }, Modifier.weight(1f))
+                OutlinedButton(onClick = { vm.applyCreditNote(noteNo) }) { Text("Apply") }
+            }
         }
         LabelValue("To collect", due.money(), bold = true)
         if (due > 0) {

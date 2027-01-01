@@ -188,6 +188,7 @@ const matrix = {
   suppliers:      [managers, managers],
   purchases:      [managers, managers],
   cashEntries:    [cashiers, cashiers],
+  vouchers:       [cashiers, cashiers],
   shifts:         [cashiers, cashiers],
   alterations:    [staff,    sellers],
   staff:          [sellers,  admins],
@@ -203,6 +204,7 @@ function record(collectionName, role) {
     cashEntries: { by: who },
     shifts: { openedBy: who },
     alterations: { paid: 0 },
+    vouchers: { value: 100, balance: 100, createdBy: who },
     staff: { uid: 'new', role: 'CASHIER', active: true },
   }[collectionName] ?? { id: 'new' };
 }
@@ -288,4 +290,14 @@ test('access: only an admin changes another person\'s role; nobody deletes staff
   for (const role of Object.values(roles).filter((r) => r !== 'ADMIN')) {
     await no(updateDoc(doc(clientFor(role), `staff/${user[role]}`), { role: 'ADMIN' }));
   }
+});
+
+test('access: gift vouchers only go down, except when a manager voids a bill', async () => {
+  const voucher = { value: 100, balance: 50 };
+  await onlyThese(cashiers, 'vouchers/e', voucher, (r) => updateDoc(r, { balance: 20 }));
+  await onlyThese(managers, 'vouchers/e', voucher, (r) => updateDoc(r, { balance: 100 }));
+  await onlyThese([], 'vouchers/e', voucher, (r) => updateDoc(r, { balance: 101 }));
+  await onlyThese([], 'vouchers/e', voucher, (r) => updateDoc(r, { balance: -1 }));
+  await onlyThese([], 'vouchers/e', voucher, (r) => updateDoc(r, { value: 500 }));
+  await onlyThese([], 'vouchers/e', voucher, (r) => deleteDoc(r));
 });
