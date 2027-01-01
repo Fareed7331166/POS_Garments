@@ -79,7 +79,7 @@ data class StockMovement(
 
 @Serializable
 enum class PaymentMethod(val label: String) {
-    CASH("Cash"), CARD("Card"), WALLET("JazzCash / Easypaisa"), BANK("Bank transfer"),
+    CASH("Cash"), CARD("Card"), WALLET("Online"), BANK("Bank transfer"),
     CREDIT_NOTE("Credit note"), KHATA("On credit (khata)")
 }
 
@@ -173,7 +173,7 @@ data class HeldSale(
 
 @Serializable
 enum class RefundMethod(val label: String) {
-    CREDIT_NOTE("Credit note (exchange)"), CASH("Cash"), CARD("Card"), WALLET("JazzCash / Easypaisa")
+    CREDIT_NOTE("Credit note (exchange)"), CASH("Cash"), CARD("Card"), WALLET("Online")
 }
 
 @Serializable

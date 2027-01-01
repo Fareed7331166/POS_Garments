@@ -22,13 +22,16 @@ Full list: [Access rights](ACCESS.md).
    No need to click anything first. You can also tap a product and pick size and colour.
 2. Choose the customer (needed for credit and points) and the salesperson.
 3. Discounts: **Discount** on a line, or type `500` or `10%` in Bill discount.
-4. **Pay:** enter cash, card, wallet or bank amounts (split as needed), **Complete sale**, **Print**.
+4. **Pay:** tap **Cash**, **Card** or **Online**, then **Complete sale** and **Print**. No amount to type.
+   To record what the customer gave, type **Amount received** or press **Exact**. For cash the screen
+   shows what to return and which notes (pay Rs 100 for Rs 70: return Rs 30 = 1 x Rs 20 and 1 x Rs 10).
+   Use **Split** when a bill is paid more than one way.
 
 **Hold** parks a bill while the customer keeps shopping; **Held** brings it back. Held bills do not
 reserve stock. A salesman holds the bill and the cashier takes the money.
 
 ## Sell on credit (khata)
-Choose the customer, then at payment switch on **Put the remainder on credit**. When they pay,
+Choose the customer, then at payment tap **Khata** (or **Split** for part payment). When they pay,
 open **Customers**, select them and receive the amount.
 
 ## Return or exchange

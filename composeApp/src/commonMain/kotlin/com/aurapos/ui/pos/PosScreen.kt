@@ -29,6 +29,7 @@ import com.aurapos.ui.components.ScannerArea
 import com.aurapos.ui.components.typingField
 import com.aurapos.ui.components.*
 import com.aurapos.ui.theme.PosColors
+import com.aurapos.util.plainMajor
 import com.aurapos.util.money
 import com.aurapos.util.parseMoney
 
@@ -314,19 +315,34 @@ private fun CustomerPicker(
     )
 }
 
+/** What the cashier taps at payment. SPLIT is for a bill paid more than one way. */
+private enum class PayType(val label: String) { CASH("Cash"), CARD("Card"), ONLINE("Online"), KHATA("Khata"), SPLIT("Split") }
+
 @Composable
 private fun PaymentDialog(s: PosState, vm: PosViewModel, onDismiss: () -> Unit) {
+    var type by remember { mutableStateOf(PayType.CASH) }
+    var received by remember { mutableStateOf("") }
     var cash by remember { mutableStateOf("") }
     var card by remember { mutableStateOf("") }
-    var wallet by remember { mutableStateOf("") }
+    var online by remember { mutableStateOf("") }
     var bank by remember { mutableStateOf("") }
-    var khata by remember { mutableStateOf(false) }
+    var splitKhata by remember { mutableStateOf(false) }
     var noteNo by remember { mutableStateOf("") }
     val total = s.totals.total
     fun amount(t: String) = (parseMoney(t) ?: 0L).coerceAtLeast(0)
-    val result = Tender.settle(total, s.creditAvailable, amount(card), amount(wallet), amount(bank), amount(cash), khata)
     val due = (total - s.creditAvailable).coerceAtLeast(0)
-    val needsCustomer = khata && s.customer == null
+    // The amount received is for the chosen type; left empty it means the whole amount (nothing for khata).
+    val got = if (received.isBlank()) (if (type == PayType.KHATA) 0L else due) else amount(received)
+    val result = when (type) {
+        PayType.CASH -> Tender.settle(total, s.creditAvailable, 0, 0, 0, got, false)
+        PayType.CARD -> Tender.settle(total, s.creditAvailable, got, 0, 0, 0, false)
+        PayType.ONLINE -> Tender.settle(total, s.creditAvailable, 0, got, 0, 0, false)
+        // Anything received on a credit sale is a cash down payment.
+        PayType.KHATA -> Tender.settle(total, s.creditAvailable, 0, 0, 0, got, true)
+        PayType.SPLIT -> Tender.settle(total, s.creditAvailable, amount(card), amount(online), amount(bank), amount(cash), splitKhata)
+    }
+    val onKhata = type == PayType.KHATA || (type == PayType.SPLIT && splitKhata)
+    val needsCustomer = onKhata && due > 0 && s.customer == null
 
     FormDialog(
         title = "Take payment",
@@ -348,24 +364,48 @@ private fun PaymentDialog(s: PosState, vm: PosViewModel, onDismiss: () -> Unit) 
             TextButton(onClick = vm::removeCreditNote) { Text("Remove credit note") }
         }
         LabelValue("To collect", due.money(), bold = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PosTextField(cash, { cash = it }, "Cash received", Modifier.weight(1f), KeyboardType.Decimal)
-            TextButton(onClick = { cash = (due - amount(card) - amount(wallet) - amount(bank)).coerceAtLeast(0).let { "${it / 100}.${(it % 100).toString().padStart(2, '0')}" } }) { Text("Exact") }
+        if (due > 0) {
+            Text("Payment type", style = MaterialTheme.typography.labelMedium, color = PosColors.Muted)
+            PillGroup(PayType.entries, type, { it.label }, { type = it; received = "" })
+            if (type != PayType.SPLIT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PosTextField(received, { received = it }, "Amount received", Modifier.weight(1f), KeyboardType.Decimal)
+                    OutlinedButton(onClick = { received = due.plainMajor() }) { Text("Exact") }
+                }
+            }
+            when (type) {
+                PayType.CASH -> Unit
+                PayType.CARD -> Text("Take ${due.money()} on the card machine.", color = PosColors.Muted)
+                PayType.ONLINE -> Text("Check that ${due.money()} has arrived (JazzCash, Easypaisa or bank).", color = PosColors.Muted)
+                PayType.KHATA -> s.customer?.let { Text("${(due - got).coerceAtLeast(0).money()} goes on ${it.name}'s account.", color = PosColors.Muted) }
+                PayType.SPLIT -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PosTextField(cash, { cash = it }, "Cash", Modifier.weight(1f), KeyboardType.Decimal)
+                        PosTextField(card, { card = it }, "Card", Modifier.weight(1f), KeyboardType.Decimal)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PosTextField(online, { online = it }, "Online", Modifier.weight(1f), KeyboardType.Decimal)
+                        PosTextField(bank, { bank = it }, "Bank transfer", Modifier.weight(1f), KeyboardType.Decimal)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Put the remainder on credit (khata)", Modifier.weight(1f))
+                        Switch(checked = splitKhata, onCheckedChange = { splitKhata = it })
+                    }
+                }
+            }
         }
-        PosTextField(card, { card = it }, "Card", Modifier.fillMaxWidth(), KeyboardType.Decimal)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PosTextField(wallet, { wallet = it }, "JazzCash / Easypaisa", Modifier.weight(1f), KeyboardType.Decimal)
-            PosTextField(bank, { bank = it }, "Bank transfer", Modifier.weight(1f), KeyboardType.Decimal)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Put the remainder on credit (khata)", Modifier.weight(1f))
-            Switch(checked = khata, onCheckedChange = { khata = it })
+        if (type == PayType.CASH && due > 0 && got >= due) {
+            LabelValue("Customer pays", got.money())
+            LabelValue("Return to customer", result.change.money(), bold = true, color = PosColors.Green)
+            changeNotes(result.change).forEach { (unit, count) ->
+                Text("$count x ${s.settings.currencySymbol} $unit", color = PosColors.Green, style = MaterialTheme.typography.titleMedium)
+            }
         }
         when {
             result.error != null -> Text(result.error, color = PosColors.Danger)
             needsCustomer -> Text("Choose a customer on the bill before selling on credit.", color = PosColors.Danger)
             result.shortfall > 0 -> Text("Still due: ${result.shortfall.money()}", color = PosColors.Danger)
-            result.change > 0 -> Text("Change to return: ${result.change.money()}", color = PosColors.Green, style = MaterialTheme.typography.titleMedium)
+            type == PayType.SPLIT && result.change > 0 -> Text("Change to return: ${result.change.money()}", color = PosColors.Green, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

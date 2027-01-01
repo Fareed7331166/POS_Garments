@@ -220,6 +220,22 @@ data class Report(
     }
 }
 
+/** Pakistani notes and coins, in rupees, largest first. */
+private val CASH_UNITS = listOf(5000, 1000, 500, 100, 50, 20, 10, 5, 2, 1)
+
+/**
+ * The notes and coins to hand back for [amount] paisa, as (rupee value to how many), largest first.
+ * Paisa below one rupee can't be paid out and are left over.
+ */
+fun changeNotes(amount: Long): List<Pair<Int, Long>> {
+    var rest = amount.coerceAtLeast(0) / 100
+    return CASH_UNITS.mapNotNull { unit ->
+        val count = rest / unit
+        rest %= unit
+        if (count > 0) unit to count else null
+    }
+}
+
 /** Result of splitting a bill across payment methods. */
 data class Settlement(
     val payments: List<Payment>,

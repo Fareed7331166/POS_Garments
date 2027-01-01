@@ -23,7 +23,7 @@ private val topics = listOf(
         "Scan the price tag with the barcode scanner (no need to tap anything first), or tap a product and pick size and colour.",
         "Choose the customer (needed for credit and points) and the salesperson.",
         "Line discount: Discount on the item. Bill discount: type 500 or 10%.",
-        "Press Pay, enter cash, card or wallet amounts, then Complete sale and print the receipt.",
+        "Press Pay, tap Cash, Card or Online, then Complete sale and print the receipt. Use Split to pay more than one way.",
     )),
     Topic("Hold a bill", sellers, listOf("Press Hold while the customer keeps shopping.", "Press Held to open it again. Held bills don't reserve stock.")),
     Topic("Return or exchange", cashiers, listOf(
@@ -31,7 +31,7 @@ private val topics = listOf(
         "Pick the pieces, tick Damaged if they can't be resold.",
         "For an exchange choose Credit note, then press Exchange now and bill the new item.",
     )),
-    Topic("Sell on credit (khata)", cashiers, listOf("Choose the customer, then switch on the khata option at payment.", "Receive money later from Customers.")),
+    Topic("Sell on credit (khata)", cashiers, listOf("Choose the customer, then tap Khata at payment (or Split for part payment).", "Receive money later from Customers.")),
     Topic("Alterations", sellers + Role.TAILOR, listOf(
         "New job: customer, garment, work, charge, advance and ready date. Print the slip.",
         "The tailor marks it In progress, then Ready. Take the balance before Delivered.",

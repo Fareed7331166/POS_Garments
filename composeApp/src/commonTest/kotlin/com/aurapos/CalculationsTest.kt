@@ -136,4 +136,11 @@ class CalculationsTest {
         val printBarcode = listOf(0x1D, 0x6B, 73).map { it.toByte() }
         assertTrue(bytes.toList().windowed(3).any { it == printBarcode })
     }
+
+    @Test
+    fun changeIsSplitIntoNotes() {
+        assertEquals(listOf(20 to 1L, 10 to 1L), changeNotes(100_00 - 70_00))
+        assertEquals(listOf(5000 to 1L, 500 to 1L, 100 to 3L, 5 to 1L, 2 to 2L), changeNotes(5809_50))
+        assertEquals(emptyList(), changeNotes(0))
+    }
 }

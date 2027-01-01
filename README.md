@@ -16,7 +16,7 @@ It is a separate app from AURA POS (restaurant) and needs its own Firebase proje
 
 ## Features
 - **Selling:** a barcode scanner adds pieces straight to the bill (or tap a product), size/colour picker, line and bill discounts with a cashier limit,
-  tax inclusive or exclusive, held bills, salesperson, split payment (cash, card, JazzCash/Easypaisa,
+  tax inclusive or exclusive, held bills, salesperson, one-tap cash, card or online (JazzCash/Easypaisa), split payment (cash, card, online,
   bank), receipt with invoice barcode.
 - **Returns and exchange:** find the bill by its barcode, return single pieces, credit note or refund,
   damaged pieces kept off the shelf, void for managers.
